@@ -1,0 +1,24 @@
+name: ajly_pass
+description: "智寓钥匙（AjlyPass）— 面向安居乐寓住户的第三方开源智能门锁、门禁与水电表助手（严禁商用）"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.6.0
+  permission_handler: 12.0.1
+  flutter_blue_plus: ^2.3.14
+  shared_preferences: ^2.5.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,43 @@
+name: build-ipa
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: |
+          rm -f pubspec.lock
+          flutter pub get
+
+      - name: Run unit tests
+        run: flutter test
+
+      - name: Build unsigned iOS archive
+        run: flutter build ipa --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/ipa_payload/Payload
+          cp -R build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app \
+                build/ipa_payload/Payload/
+          cd build/ipa_payload
+          zip -qry ../AjlyPass_unsigned.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AjlyPass-unsigned-ipa
+          path: build/AjlyPass_unsigned.ipa

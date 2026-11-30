@@ -1,0 +1,47 @@
+AjlyPass (智寓钥匙) Personal Non-Commercial License
+个人非商业开源许可协议（严禁商用）
+
+Copyright (c) 2026 Edisonlu (@edisonluc). All rights reserved.
+
+========================================================================
+中文条款（Chinese Terms）
+========================================================================
+
+1. 授权范围（仅限个人非商业用途）
+在严格遵守本协议全部限制条款的前提下，特此免费授予任何获取本项目源代码及文档副本的个人，仅出于【个人学习、技术研究及本人合法承租房源日常自用】之非商业目的，阅读、修改、自行编译及在本人设备上运行本软件的权利。
+
+2. 严禁商业用途（Strictly Non-Commercial）
+未经版权持有人事先书面许可，严禁任何人、组织、团队或企业将本软件及其源代码、编译产物（包括但不限于 IPA、APK、可执行程序）、设计素材或任何修改/衍生版本用于任何商业用途或变现行为，禁止行为包括但不限于：
+  (a) 在闲鱼、淘宝、拼多多、小红书、微信群、独立网站或任何第三方应用分发平台售卖本软件、安装包、兑换码、激活码，或提供有偿代签名、有偿代安装、远程配置收费等任何收费服务；
+  (b) 在本软件或其衍生版本中植入商业广告、开屏推广、返利链接、付费解锁、会员订阅、强制赞赏等任何商业变现模块；
+  (c) 将本软件全部或部分代码集成至任何商业产品、商业 SaaS 服务、物业/公寓商业系统或企业内部商业工具中。
+
+3. 再分发限制
+若在非商业前提下公开Fork或分享本项目代码，必须完整保留原始版权声明、本《个人非商业开源许可协议（LICENSE）》全文及独立第三方免责声明，不得抹除原作者署名，亦不得更改本项目的禁止商用属性。
+
+4. 独立第三方与合规使用声明（免责声明）
+  (a) 本项目为独立第三方个人开源技术交流项目，与“安居乐寓”（深圳市安居乐寓住房租赁投资控股有限公司及其关联方）及任何智能门锁、水电表硬件制造商均无任何隶属、合作、赞助或官方授权关系。“安居乐寓”等相关名称与商标归其各自合法权利人所有，项目中提及仅用于客观说明兼容性与适用场景。
+  (b) 使用者仅可在本人合法承租且拥有合法通行授权的房源设备上使用本软件，严禁将本软件用于任何未经授权的门禁/门锁访问、逆向攻击或违反当地法律法规的行为。
+  (c) 本软件按“原样（AS IS）”提供，不附带任何明示或暗示的担保。作者不对因使用或无法使用本软件所产生的任何直接、间接或附带损失承担责任。
+
+========================================================================
+English Summary (Non-Commercial License)
+========================================================================
+
+Permission is hereby granted, free of charge, to any individual obtaining a copy
+of this software and associated files ("the Software"), to read, modify, compile,
+and use the Software STRICTLY FOR PERSONAL, NON-COMMERCIAL PURPOSES ONLY.
+
+COMMERCIAL USE IS STRICTLY PROHIBITED. Without prior written permission from the
+copyright holder, you may NOT:
+  1. Sell, rent, lease, sublicense, or charge any fee for the Software, its
+     compiled binaries (IPA/APK), signing/installation services, or derivatives;
+  2. Embed advertisements, sponsorships, paywalls, or monetization mechanisms;
+  3. Use or integrate any part of the Software in commercial products or services.
+
+All copies or substantial portions of the Software must retain the above
+copyright notice and this license notice in full.
+
+THE SOFTWARE IS AN INDEPENDENT PERSONAL PROJECT NOT AFFILIATED WITH OR ENDORSED
+BY ANJU LEYU OR ANY SMART LOCK MANUFACTURER, AND IS PROVIDED "AS IS", WITHOUT
+WARRANTY OF ANY KIND.

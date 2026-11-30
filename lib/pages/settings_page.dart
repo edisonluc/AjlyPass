@@ -1,0 +1,746 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'package:ajly_pass/core/logger.dart';
+import 'package:ajly_pass/core/theme.dart';
+import 'package:ajly_pass/core/utils.dart';
+import 'package:ajly_pass/pages/legal_page.dart';
+import 'package:ajly_pass/pages/nav_helpers.dart';
+import 'package:ajly_pass/services/profile_store.dart';
+import 'package:ajly_pass/widgets/ns_widgets.dart';
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  late final TextEditingController _tokenCtrl;
+  String _current = activeProfile;
+  bool _syncing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final rawTok = (profiles[_current] ?? const {})['token'] ?? '';
+    _tokenCtrl = TextEditingController(
+      text: rawTok == kDemoToken ? '' : rawTok,
+    );
+  }
+
+  @override
+  void dispose() {
+    _tokenCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _switchTo(String name) async {
+    if (name == _current) return;
+    _current = name;
+    activeProfile = name;
+    await saveProfiles();
+    applyActiveProfile();
+    final rawTok = (profiles[name] ?? const {})['token'] ?? '';
+    setState(() {
+      _tokenCtrl.text = rawTok == kDemoToken ? '' : rawTok;
+    });
+  }
+
+  Future<void> _deleteProfile() async {
+    if (_current.isEmpty) return;
+    final p = NsPalette.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: p.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text('移除当前房源配置', style: TextStyle(color: p.text, fontSize: 15)),
+        content: Text(
+          '确定移除「$_current」已保存的本机配置吗？',
+          style: TextStyle(color: p.sub, fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('取消', style: TextStyle(color: p.sub)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: p.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('移除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    profiles.remove(_current);
+    _current = profiles.isNotEmpty ? profiles.keys.first : '';
+    activeProfile = _current;
+    await saveProfiles();
+    applyActiveProfile();
+    final rawTok = (profiles[_current] ?? const {})['token'] ?? '';
+    setState(() {
+      _tokenCtrl.text = rawTok == kDemoToken ? '' : rawTok;
+    });
+  }
+
+  Future<void> _confirmClearAllData() async {
+    final p = NsPalette.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: p.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text('清除全部本地数据', style: TextStyle(color: p.text, fontSize: 15)),
+        content: Text(
+          '将立即停止后台回家待命，并清空本机保存的所有房源通行凭证、门禁蓝牙配对缓存与诊断日志。确定继续吗？',
+          style: TextStyle(color: p.sub, fontSize: 13, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('取消', style: TextStyle(color: p.sub)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: p.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('全部清除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await clearAllLocalData();
+    if (!mounted) return;
+    setState(() {
+      _current = '';
+      _tokenCtrl.clear();
+    });
+    showNsToast(context, '已清空本机保存的所有房源数据与缓存');
+  }
+
+  Future<void> _syncFromClipboard() async {
+    if (_syncing) return;
+    HapticFeedback.lightImpact();
+    setState(() => _syncing = true);
+    try {
+      final summary = await importFromClipboard();
+      if (!mounted) return;
+      final rawTok = cfgVal('token');
+      setState(() {
+        _current = activeProfile;
+        _tokenCtrl.text = rawTok == kDemoToken ? '' : rawTok;
+      });
+      HapticFeedback.mediumImpact();
+      toastAfterSettings = summary;
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) showNsToast(context, '$e');
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  Future<void> _syncFromInput() async {
+    if (_syncing) return;
+    final raw = _tokenCtrl.text.trim();
+    if (raw.isEmpty) {
+      showNsToast(context, '请先粘贴通行授权凭证或绑定码');
+      return;
+    }
+    HapticFeedback.lightImpact();
+    setState(() => _syncing = true);
+    try {
+      final summary = await autoDiscoverAndSaveFromToken(raw);
+      if (!mounted) return;
+      final rawTok = cfgVal('token');
+      setState(() {
+        _current = activeProfile;
+        _tokenCtrl.text = rawTok == kDemoToken ? '' : rawTok;
+      });
+      HapticFeedback.mediumImpact();
+      toastAfterSettings = summary;
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) showNsToast(context, '$e');
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  Future<void> _enterDemoMode() async {
+    HapticFeedback.mediumImpact();
+    final summary = await activateDemoProfile();
+    if (!mounted) return;
+    toastAfterSettings = summary;
+    Navigator.pop(context);
+  }
+
+  Widget _buildThemeSelector(NsPalette p) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: gThemeMode,
+      builder: (_, mode, _) {
+        final items = [
+          (ThemeMode.dark, '纯黑 OLED'),
+          (ThemeMode.light, '极简浅色'),
+          (ThemeMode.system, '跟随系统'),
+        ];
+        return Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: p.segBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: p.border),
+          ),
+          child: Row(
+            children: items.map((it) {
+              final active = mode == it.$1;
+              return Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    saveThemePref(it.$1);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                      color: active ? p.segActive : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      it.$2,
+                      style: TextStyle(
+                        color: active ? p.text : p.sub,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSupportRow({
+    required NsPalette p,
+    required IconData icon,
+    required String label,
+    String? trailingText,
+    Color? tint,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox(
+        height: 46,
+        child: Row(
+          children: [
+            Icon(icon, size: 16, color: tint ?? p.blueText),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: tint ?? p.text,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            if (trailingText != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Text(
+                  trailingText,
+                  style: TextStyle(color: p.sub, fontSize: 12),
+                ),
+              ),
+            Icon(CupertinoIcons.chevron_right, size: 14, color: p.muted),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = NsPalette.of(context);
+    final curProf = profiles[_current] ?? const <String, String>{};
+    final curTenant = curProf['tenant_id'] ?? '';
+    final curCompany = curProf['company_id'] ?? '';
+    final curMac = curProf['mac'] ?? '';
+    final curAddr = curProf['address'] ?? '';
+    final hasIosId = (curProf['ios_id'] ?? '').isNotEmpty;
+    final demoActive = isDemoMode();
+
+    return Scaffold(
+      backgroundColor: p.bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+              child: Row(
+                children: [
+                  NsCircleIconButton(
+                    icon: const Icon(CupertinoIcons.back),
+                    onTap: () => Navigator.pop(context),
+                    tooltip: '返回',
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        '设置与通行凭证',
+                        style: TextStyle(
+                          color: p.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 44),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 32),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 7),
+                    child: Text(
+                      '界面外观',
+                      style: TextStyle(
+                        color: p.sub,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  _buildThemeSelector(p),
+                  const SizedBox(height: 16),
+
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
+                    child: Text(
+                      '快捷绑定 / 更新通行凭证',
+                      style: TextStyle(
+                        color: p.sub,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  NsCard(
+                    padding: const EdgeInsets.all(15),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: double.infinity,
+                          height: 46,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: p.blue,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: _syncing ? null : _syncFromClipboard,
+                            icon: _syncing
+                                ? const CupertinoActivityIndicator(
+                                    radius: 8,
+                                    color: Colors.white,
+                                  )
+                                : const Icon(
+                                    CupertinoIcons.doc_on_clipboard_fill,
+                                    size: 17,
+                                  ),
+                            label: Text(
+                              _syncing ? '正在同步房源与门锁...' : '从剪贴板粘贴并自动绑定',
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          '1. 复制您名下在租房源的通行授权凭证或 smartkey:// 绑定链接\n'
+                          '2. 点击上方按钮并在系统弹窗选择「允许粘贴」，自动同步房号与门锁标识\n'
+                          '3. 首次使用回家联动前，建议在房门旁点击一次「开锁」完成蓝牙配对',
+                          style: TextStyle(
+                            color: p.sub,
+                            fontSize: 11.5,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  if (profiles.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
+                      child: Row(
+                        children: [
+                          Text(
+                            '当前已绑定房源',
+                            style: TextStyle(
+                              color: p.sub,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          if (demoActive) ...[
+                            const SizedBox(width: 8),
+                            NsBadge(
+                              text: '示例演示模式',
+                              fg: p.amber,
+                              bg: p.amberSoft,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    NsCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 2,
+                      ),
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 46,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  CupertinoIcons.house,
+                                  size: 16,
+                                  color: p.blueText,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  '当前房源',
+                                  style: TextStyle(
+                                    color: p.sub,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: profiles.length > 1
+                                        ? DropdownButton<String>(
+                                            value: _current.isEmpty
+                                                ? null
+                                                : _current,
+                                            underline: const SizedBox(),
+                                            dropdownColor: p.cardElev,
+                                            iconEnabledColor: p.blueText,
+                                            style: TextStyle(
+                                              color: p.text,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                            items: profiles.keys
+                                                .map(
+                                                  (n) => DropdownMenuItem(
+                                                    value: n,
+                                                    child: Text(n),
+                                                  ),
+                                                )
+                                                .toList(),
+                                            onChanged: (v) {
+                                              if (v != null) _switchTo(v);
+                                            },
+                                          )
+                                        : Text(
+                                            curAddr.isNotEmpty
+                                                ? curAddr
+                                                : _current,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: p.text,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                GestureDetector(
+                                  onTap: _deleteProfile,
+                                  child: Icon(
+                                    CupertinoIcons.trash,
+                                    size: 15,
+                                    color: p.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Divider(height: 1, thickness: 1, color: p.divider),
+                          SizedBox(
+                            height: 46,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  CupertinoIcons.doc_text,
+                                  size: 16,
+                                  color: p.blueText,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  '房间标识',
+                                  style: TextStyle(
+                                    color: p.sub,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  [
+                                    if (curTenant.isNotEmpty) '编号 $curTenant',
+                                    if (curCompany.isNotEmpty) '分区 $curCompany',
+                                  ].join(' · '),
+                                  style: TextStyle(
+                                    color: p.text,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    fontFamily: 'Menlo',
+                                    fontFeatures: kTabular,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Divider(height: 1, thickness: 1, color: p.divider),
+                          SizedBox(
+                            height: 46,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  CupertinoIcons.bluetooth,
+                                  size: 16,
+                                  color: p.blueText,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  '门锁硬件',
+                                  style: TextStyle(
+                                    color: p.sub,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const Spacer(),
+                                if (hasIosId)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 7),
+                                    child: NsBadge(
+                                      text: demoActive ? '模拟设备' : '蓝牙已配对',
+                                      fg: p.green,
+                                      bg: p.greenSoft,
+                                    ),
+                                  ),
+                                Text(
+                                  curMac.isNotEmpty
+                                      ? prettyMac(curMac)
+                                      : '自动识别',
+                                  style: TextStyle(
+                                    color: p.text,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    fontFamily: 'Menlo',
+                                    fontFeatures: kTabular,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
+                    child: Text(
+                      '手动输入通行凭证',
+                      style: TextStyle(
+                        color: p.sub,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  NsCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextField(
+                          controller: _tokenCtrl,
+                          maxLines: 3,
+                          style: TextStyle(
+                            color: p.text,
+                            fontSize: 12,
+                            fontFamily: 'Menlo',
+                          ),
+                          decoration: InputDecoration(
+                            hintText: '输入或粘贴通行授权凭证 / 绑定码...',
+                            hintStyle: TextStyle(color: p.muted, fontSize: 12),
+                            filled: true,
+                            fillColor: p.cardElev,
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: p.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: p.blue,
+                                width: 1.2,
+                              ),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 40,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _syncing ? null : _syncFromInput,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: p.blueSoft,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: p.blue.withValues(alpha: 0.28),
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '校验凭证并绑定房源',
+                                style: TextStyle(
+                                  color: p.blueText,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (!demoActive) ...[
+                          const SizedBox(height: 10),
+                          Center(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _enterDemoMode,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                  horizontal: 8,
+                                ),
+                                child: Text(
+                                  '暂未入住？加载示例房源预览完整功能 ›',
+                                  style: TextStyle(
+                                    color: p.sub,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
+                    child: Text(
+                      '支持与隐私合规',
+                      style: TextStyle(
+                        color: p.sub,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  NsCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 2,
+                    ),
+                    child: Column(
+                      children: [
+                        _buildSupportRow(
+                          p: p,
+                          icon: CupertinoIcons.waveform_path_ecg,
+                          label: '连接与诊断日志',
+                          onTap: () => pushLogs(context),
+                        ),
+                        Divider(height: 1, thickness: 1, color: p.divider),
+                        _buildSupportRow(
+                          p: p,
+                          icon: CupertinoIcons.hand_raised,
+                          label: '隐私政策',
+                          trailingText: '本地存储 · 零追踪',
+                          onTap: () => pushLegal(context, LegalDocType.privacy),
+                        ),
+                        Divider(height: 1, thickness: 1, color: p.divider),
+                        _buildSupportRow(
+                          p: p,
+                          icon: CupertinoIcons.doc_plaintext,
+                          label: '用户协议与独立工具声明',
+                          onTap: () => pushLegal(context, LegalDocType.terms),
+                        ),
+                        Divider(height: 1, thickness: 1, color: p.divider),
+                        _buildSupportRow(
+                          p: p,
+                          icon: CupertinoIcons.trash_circle,
+                          label: '清除全部本地数据',
+                          tint: p.red,
+                          onTap: _confirmClearAllData,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
