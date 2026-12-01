@@ -48,6 +48,18 @@ void main() {
       expect(extractTokenFromAnyText('DEMO-2026'), kDemoToken);
       expect(extractTokenFromAnyText('demo-ajly-2026'), kDemoToken);
     });
+
+    test('extracts mini-app id from headers or user-agent dynamically', () {
+      final dummyAppId = 'wx${'a1b2' * 4}';
+      expect(
+        extractWxAppIdFromAnyText('wxMiniAppId: $dummyAppId'),
+        dummyAppId,
+      );
+      expect(
+        extractWxAppIdFromAnyText('User-Agent: Mozilla miniProgram/$dummyAppId'),
+        dummyAppId,
+      );
+    });
   });
 
   group('parseMeterHistoryPayload', () {

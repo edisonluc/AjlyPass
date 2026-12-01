@@ -27,7 +27,10 @@ const List<String> kAllCfgKeys = [
   'ios_id',
   'address',
   'battery',
+  'wx_app_id',
 ];
+
+String _cachedWxAppId = '';
 
 final Map<String, String> _cfg = {};
 String cfgVal(String key) => _cfg[key] ?? '';
@@ -82,6 +85,8 @@ Future<void> clearAllLocalData() async {
   await p.remove('profiles_v2');
   await p.remove('active_profile');
   await p.remove('gate_ios_ids_v1');
+  await p.remove('cached_wx_app_id');
+  _cachedWxAppId = '';
   for (final k in kAllCfgKeys) {
     await p.remove('cfg_$k');
   }
@@ -97,28 +102,52 @@ Future<void> clearAllLocalData() async {
   meterRefreshReq.value++;
 }
 
+String effectiveWxAppId([String? preferred]) {
+  if (preferred != null && preferred.trim().isNotEmpty) {
+    return preferred.trim();
+  }
+  final fromCfg = cfgVal('wx_app_id').trim();
+  if (fromCfg.isNotEmpty) return fromCfg;
+  if (_cachedWxAppId.isNotEmpty) return _cachedWxAppId;
+  return kDefaultWxMiniAppId;
+}
+
 Map<String, String> buildHeadersWith({
   required String token,
   String tenantId = '',
   String companyId = '',
   String customerId = '',
-}) => {
-  'applet-token': token,
-  'tenantId': tenantId,
-  'companyId': companyId,
-  'customerId': customerId,
-  'businessType': '1',
-  'cohabitId': '0',
-  'sessionId': '',
-  'platform': 'MiniApp',
-  'version': '1',
-  'Content-Type': 'application/json; charset=UTF-8',
-  'wxMiniAppId': kWxMiniAppId,
-  'model': kModel,
-  'system': kSystem,
-  'appVersion': kAppVersion,
-  'user-agent': kUserAgent,
-};
+  String wxMiniAppId = '',
+}) {
+  final appId = effectiveWxAppId(wxMiniAppId);
+  return {
+    'applet-token': token,
+    'tenantId': tenantId,
+    'companyId': companyId,
+    'customerId': customerId,
+    'businessType': '1',
+    'cohabitId': '0',
+    'sessionId': '',
+    'platform': 'MiniApp',
+    'version': '1',
+    'Content-Type': 'application/json; charset=UTF-8',
+    if (appId.isNotEmpty) 'wxMiniAppId': appId,
+    'model': kModel,
+    'system': kSystem,
+    'appVersion': kAppVersion,
+    'user-agent': kUserAgent,
+  };
+}
+
+/// 从抓包请求头、User-Agent、Referer 或绑定链接中提取小程序标识（如存在）
+String? extractWxAppIdFromAnyText(String raw) {
+  final m = RegExp(
+    r'(?:wxMiniAppId|miniProgram|servicewechat\.com|appid)\s*[/:="\x27]?\s*(wx[0-9a-fA-F]{16})',
+    caseSensitive: false,
+  ).firstMatch(raw);
+  if (m != null) return m.group(1)!.toLowerCase();
+  return null;
+}
 
 /// 从绑定链接、授权头、JSON 或纯凭证文本中提取通行授权 Token
 String? extractTokenFromAnyText(String raw) {
@@ -181,11 +210,19 @@ Future<String> autoDiscoverAndSaveFromToken(String rawInput) async {
     return activateDemoProfile();
   }
 
+  final detectedAppId = extractWxAppIdFromAnyText(rawInput);
+  final appId = effectiveWxAppId(detectedAppId);
+  if (detectedAppId != null && detectedAppId.isNotEmpty) {
+    _cachedWxAppId = detectedAppId;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('cached_wx_app_id', detectedAppId);
+  }
+
   appLog('正在验证通行凭证并同步房源设备...');
   final contractResp = await http
       .get(
         Uri.parse(kBaseUrl + kPathContractList),
-        headers: buildHeadersWith(token: token),
+        headers: buildHeadersWith(token: token, wxMiniAppId: appId),
       )
       .timeout(const Duration(seconds: 25));
 
@@ -202,7 +239,11 @@ Future<String> autoDiscoverAndSaveFromToken(String rawInput) async {
     throw '该通行授权凭证已过期，请获取最新凭证后重新绑定';
   }
   if (cCode != 200 || contractMap['data'] is! List) {
-    throw '查询名下房源失败: ${contractMap['msg'] ?? cCode}';
+    final msg = '${contractMap['msg'] ?? cCode}';
+    if (appId.isEmpty && msg.contains('wxMiniAppId')) {
+      throw '首次绑定请复制完整请求报文或 cURL（需包含 wxMiniAppId 或 User-Agent），或在编译时传入 WX_MINI_APP_ID';
+    }
+    throw '查询名下房源失败: $msg';
   }
 
   final rawList = (contractMap['data'] as List)
@@ -263,6 +304,7 @@ Future<String> autoDiscoverAndSaveFromToken(String rawInput) async {
               token: token,
               tenantId: tenantId,
               companyId: companyId,
+              wxMiniAppId: appId,
             ),
           )
           .timeout(const Duration(seconds: 20));
@@ -293,6 +335,7 @@ Future<String> autoDiscoverAndSaveFromToken(String rawInput) async {
       if (mac.isNotEmpty) 'mac': mac,
       if (address.isNotEmpty) 'address': address,
       if (battery.isNotEmpty) 'battery': battery,
+      if (appId.isNotEmpty) 'wx_app_id': appId,
       if (inheritedIosId.isNotEmpty) 'ios_id': inheritedIosId,
     };
     profiles[profName] = entry;
@@ -341,6 +384,7 @@ Future<void> saveProfiles() async {
 
 Future<void> loadProfiles() async {
   final p = await SharedPreferences.getInstance();
+  _cachedWxAppId = p.getString('cached_wx_app_id') ?? '';
   profiles.clear();
   final raw = p.getString('profiles_v2');
   if (raw != null) {

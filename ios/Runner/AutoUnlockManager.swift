@@ -989,7 +989,7 @@ final class AutoUnlockManager: NSObject {
 
   // MARK: - HTTP Helpers
   private func apiHeaders(from prof: [String: String]) -> [String: String] {
-    return [
+    var headers: [String: String] = [
       "applet-token": prof["token"] ?? "",
       "tenantId": prof["tenant_id"] ?? "",
       "companyId": prof["company_id"] ?? "",
@@ -1000,12 +1000,15 @@ final class AutoUnlockManager: NSObject {
       "platform": "MiniApp",
       "version": "1",
       "Content-Type": "application/json; charset=UTF-8",
-      "wxMiniAppId": "wxb8f1a397304ee2ba",
       "model": "microsoft",
       "system": "Windows 11 x64",
       "appVersion": "4.1.15.13",
       "User-Agent": userAgent,
     ]
+    if let appId = prof["wx_app_id"], !appId.isEmpty {
+      headers["wxMiniAppId"] = appId
+    }
+    return headers
   }
 
   private func prefetchRoomCommandIfNeeded(force: Bool) {

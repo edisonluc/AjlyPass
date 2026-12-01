@@ -13,7 +13,8 @@ const String kPathWaterInfo = '/api/wechat/water/getInfo';
 const String kPathElectricRecord = '/api/wechat/smart/electricity/usage';
 const String kPathWaterRecord = '/api/wechat/water/getMoreUseHistory';
 
-const String kWxMiniAppId = 'wxb8f1a397304ee2ba';
+// 可选构建注入的小程序标识（--dart-define=WX_MINI_APP_ID=...）；未注入时自动从粘贴的请求头提取
+const String kDefaultWxMiniAppId = String.fromEnvironment('WX_MINI_APP_ID');
 const String kModel = 'microsoft';
 const String kSystem = 'Windows 11 x64';
 const String kAppVersion = '4.1.15.13';

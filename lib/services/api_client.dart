@@ -10,6 +10,7 @@ Map<String, String> apiHeaders() => buildHeadersWith(
   tenantId: cfgVal('tenant_id'),
   companyId: cfgVal('company_id'),
   customerId: cfgVal('customer_id'),
+  wxMiniAppId: cfgVal('wx_app_id'),
 );
 
 Map<String, dynamic> _demoResponseFor(String path) {
