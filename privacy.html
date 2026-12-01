@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>隐私政策 · 乐寓钥匙 (LeYu Key)</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f5f7;
+      --card: #ffffff;
+      --text: #1d1d1f;
+      --sub: #515154;
+      --muted: #86868b;
+      --accent: #007aff;
+      --border: rgba(0, 0, 0, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --card: #17171a;
+        --text: #f5f5f7;
+        --sub: #a1a1a6;
+        --muted: #6e6e73;
+        --accent: #0a84ff;
+        --border: rgba(255, 255, 255, 0.1);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 16px 64px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 28px;
+    }
+    h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.02em; }
+    .meta { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+    h2 { font-size: 17px; margin: 24px 0 8px; }
+    p, li { color: var(--sub); font-size: 14.5px; margin: 8px 0; }
+    ul { padding-left: 20px; }
+    hr { border: none; border-top: 1px solid var(--border); margin: 28px 0; }
+    a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>乐寓钥匙（LeYu Key）隐私政策</h1>
+    <div class="meta">生效日期：2026 年 11 月 30 日 · 最近更新：2026 年 11 月 30 日</div>
+
+    <p>感谢您使用「乐寓钥匙（LeYu Key）」。我们高度重视您的个人隐私与数据安全。本隐私政策旨在清晰说明本应用如何处理您的信息及系统权限。</p>
+
+    <h2>一、纯本地存储架构（不收集任何个人数据）</h2>
+    <p>乐寓钥匙采用纯客户端本地直连架构，<strong>不设任何开发者自有业务服务器或云端数据库</strong>：</p>
+    <ul>
+      <li>您主动导入的通行授权凭证、房间标识及蓝牙外设配对标识（UUID）仅保存在您当前 iPhone 的系统本地沙盒存储（<code>UserDefaults</code> / <code>SharedPreferences</code>）中。</li>
+      <li>相关网络请求仅在您主动操作时由您的设备直接向对应房源服务端发起，开发者无法访问、截留、存储或查看您的任何凭证与房源信息。</li>
+      <li>本应用未集成任何第三方广告 SDK、行为统计 SDK 或跨应用追踪工具，不读取广告标识符（IDFA）。</li>
+    </ul>
+
+    <h2>二、系统权限与系统特性说明</h2>
+    <ul>
+      <li><strong>蓝牙权限（Bluetooth）</strong>：用于在您点击「开锁」、执行快捷指令或主动激活限时「归家联动待命窗口」期间，扫描并连接您授权的智能房门锁与社区门禁设备。日常状态下应用保持零扫描休眠。</li>
+      <li><strong>实时活动与灵动岛（Live Activities）</strong>：仅在限时归家待命运行期间于灵动岛及锁屏展示剩余倒计时与状态，采用纯本机状态驱动（不使用远程推送令牌）；为保护您的住址隐私，灵动岛与锁屏界面自动隐去具体楼栋与门牌号，并在解锁完成或结束待命时立即移除。</li>
+      <li><strong>本地通知权限（Notifications，可选）</strong>：仅用于在归家联动自动解锁房门或待命超时恢复休眠时，向您发送本机状态通知提醒。</li>
+      <li><strong>剪贴板粘贴（仅用户主动点击时）</strong>：仅在您点击设置页「从剪贴板粘贴并自动绑定」按钮时读取一次剪贴板内容以解析凭证，绝不在后台静默读取剪贴板。</li>
+    </ul>
+
+    <h2>三、数据管理与彻底删除</h2>
+    <p>您对保存在本机的数据拥有完全控制权：可随时在应用内「设置与通行凭证 ➔ 清除全部本地数据」一键清空所有已保存配置、门禁缓存与运行日志，或直接卸载应用由 iOS 系统销毁全部沙盒数据。</p>
+
+    <h2>四、独立第三方工具声明</h2>
+    <p>本应用为独立开发的智能硬件辅助管理工具，与任何公寓租赁运营方、物业公司或门锁制造商无隶属、合作或官方授权关系。</p>
+
+    <h2>五、联系我们</h2>
+    <p>如您对本隐私政策有任何疑问或建议，请通过技术支持页面或发送邮件至：<a href="mailto:luchong1999@outlook.com">luchong1999@outlook.com</a> 与开发者联系。</p>
+
+    <hr />
+
+    <h1>Privacy Policy (English)</h1>
+    <p><strong>LeYu Key</strong> is built with a strict on-device architecture. We <strong>do not operate any backend servers</strong> and <strong>do not collect, transmit, store, or share any personal data</strong> with the developer or third parties.</p>
+    <ul>
+      <li><strong>On-Device Storage Only</strong>: Access tokens, unit identifiers, and Bluetooth peripheral UUIDs you configure are stored exclusively inside your iPhone's local app sandbox.</li>
+      <li><strong>Bluetooth Access</strong>: Used solely when you tap Unlock, run an App Shortcut, or activate a time-bounded Return-Home window to communicate with your smart door lock and community gates.</li>
+      <li><strong>Live Activities &amp; Dynamic Island</strong>: Displays a local-only countdown timer during active Return-Home standby (`pushType: nil`), intentionally omitting building and room numbers on the Lock Screen to safeguard your privacy.</li>
+      <li><strong>Zero Tracking</strong>: No analytics SDKs, no advertising SDKs, and no IDFA access.</li>
+      <li><strong>Data Deletion</strong>: You can erase all locally stored data at any time via <em>Settings → Clear All Local Data</em> or by uninstalling the app.</li>
+    </ul>
+  </main>
+</body>
+</html>

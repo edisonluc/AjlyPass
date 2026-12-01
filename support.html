@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>技术支持 · 乐寓钥匙 (LeYu Key)</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f5f7;
+      --card: #ffffff;
+      --text: #1d1d1f;
+      --sub: #515154;
+      --muted: #86868b;
+      --accent: #007aff;
+      --border: rgba(0, 0, 0, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --card: #17171a;
+        --text: #f5f5f7;
+        --sub: #a1a1a6;
+        --muted: #6e6e73;
+        --accent: #0a84ff;
+        --border: rgba(255, 255, 255, 0.1);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 16px 64px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 28px;
+    }
+    h1 { font-size: 24px; margin: 0 0 6px; }
+    .meta { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+    h2 { font-size: 17px; margin: 22px 0 8px; }
+    p, li { color: var(--sub); font-size: 14.5px; margin: 8px 0; }
+    .faq-item { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
+    a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>乐寓钥匙（LeYu Key）技术支持</h1>
+    <div class="meta">智能门锁、社区门禁与水电表便捷管理助手 · Support Center</div>
+
+    <h2>常见问题解答（FAQ）</h2>
+
+    <div class="faq-item">
+      <p><strong>Q1：首次使用「归家无感通行」需要注意什么？</strong></p>
+      <p>A：首次绑定房源后，请站在房门旁手动点击一次首页的「开锁」按钮完成 iOS 蓝牙外设配对缓存。随后即可在 iPhone「设置 ➔ 操作按钮 ➔ 快捷指令」中选择「乐寓钥匙 ➔ 归家通行」，实现静默开启社区门禁、灵动岛实时倒计时与近门自动解锁。</p>
+    </div>
+
+    <div class="faq-item">
+      <p><strong>Q2：归家联动会在后台一直耗电或在家误开门吗？</strong></p>
+      <p>A：不会。应用日常处于 100% 零扫描休眠态；仅在您主动触发联动后的限时待命窗口（默认 8 分钟，支持 1～30 分钟调节）内工作，一旦房门解锁成功或倒计时结束即刻自动恢复彻底休眠。</p>
+    </div>
+
+    <div class="faq-item">
+      <p><strong>Q3：如何随时关闭灵动岛上的归家倒计时？</strong></p>
+      <p>A：房门解锁成功后灵动岛会在 2 秒后自动收起；若您中途改变行程，只需长按灵动岛（或在锁屏实时活动横幅上）点击「结束待命」，即可立即关闭灵动岛并进入零检测休眠状态。</p>
+    </div>
+
+    <div class="faq-item">
+      <p><strong>Q4：如何清除本机已绑定的房源凭证与缓存？</strong></p>
+      <p>A：打开应用右上角「设置与通行凭证」，点击底部「清除全部本地数据」即可立即清空本机保存的所有配置、门禁缓存与诊断日志。</p>
+    </div>
+
+    <h2>联系与反馈（Contact Support）</h2>
+    <p>如果您在使用过程中遇到任何问题或功能建议，欢迎发送邮件联系我们（通常在 24 小时内回复）：</p>
+    <p>📧 支持邮箱：<a href="mailto:luchong1999@outlook.com">luchong1999@outlook.com</a><br />
+       🔒 隐私政策：<a href="./privacy.html">查看《乐寓钥匙隐私政策》</a></p>
+  </main>
+</body>
+</html>
