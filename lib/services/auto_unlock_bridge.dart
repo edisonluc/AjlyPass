@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:ajly_pass/core/logger.dart';
 
 class AutoUnlockBridge {
-  static const MethodChannel _ch = MethodChannel('com.ajly.pass/auto_unlock');
+  static const MethodChannel _ch = MethodChannel('com.luchong.smartstaykey/auto_unlock');
   static final ValueNotifier<Map<String, dynamic>> status =
       ValueNotifier<Map<String, dynamic>>({
         'state': 'idle',

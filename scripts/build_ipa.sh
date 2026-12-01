@@ -1,5 +1,5 @@
 #!/bin/bash
-# 智寓钥匙（SmartStay Key / AjlyPass）iOS 未签名 IPA 打包脚本（需 macOS + Xcode + Flutter）
+# 乐寓钥匙（LeYu Key / AjlyPass）iOS 未签名 IPA 打包脚本（需 macOS + Xcode + Flutter）
 # 用法：./scripts/build_ipa.sh
 # 产物：build/AjlyPass-unsigned.ipa
 set -euo pipefail

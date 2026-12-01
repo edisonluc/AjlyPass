@@ -12,10 +12,10 @@ class AjlyPassApp extends StatelessWidget {
       valueListenable: gThemeMode,
       builder: (context, mode, child) {
         return MaterialApp(
-          title: 'SmartStay Key',
+          title: 'LeYu Key',
           onGenerateTitle: (ctx) {
             final lang = View.of(ctx).platformDispatcher.locale.languageCode;
-            return lang == 'zh' ? '智寓钥匙' : 'SmartStay Key';
+            return lang == 'zh' ? '乐寓钥匙' : 'LeYu Key';
           },
           debugShowCheckedModeBanner: false,
           themeMode: mode,

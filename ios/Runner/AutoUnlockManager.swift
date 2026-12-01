@@ -27,7 +27,7 @@ struct GateConfig: Codable {
 final class AutoUnlockManager: NSObject {
   static let shared = AutoUnlockManager()
 
-  private let restoreId = "com.ajly.pass.autoUnlockCentral"
+  private let restoreId = "com.luchong.smartstaykey.autoUnlockCentral"
   private let roomServiceUUID = CBUUID(string: "00000001-0000-1000-8000-00805f9b34fb")
   private let gateServiceUUID = CBUUID(string: "0886b765-9f76-6472-96ef-ab19c539878a")
   private let writeCharUUID = CBUUID(string: "00000002-0000-1000-8000-00805f9b34fb")
@@ -200,7 +200,7 @@ final class AutoUnlockManager: NSObject {
 
   // MARK: - Flutter MethodChannel Bridge
   func attachFlutter(messenger: FlutterBinaryMessenger) {
-    let ch = FlutterMethodChannel(name: "com.ajly.pass/auto_unlock", binaryMessenger: messenger)
+    let ch = FlutterMethodChannel(name: "com.luchong.smartstaykey/auto_unlock", binaryMessenger: messenger)
     ch.setMethodCallHandler { [weak self] call, result in
       self?.handleMethodCall(call, result: result)
     }
@@ -417,7 +417,7 @@ final class AutoUnlockManager: NSObject {
       self.start()
       let prof = self.activeProfileDict()
       guard !(prof["token"] ?? "").isEmpty else {
-        completion(.failure(NSError(domain: "com.ajly.pass", code: -1, userInfo: [NSLocalizedDescriptionKey: "尚未绑定房源凭证，请先打开智寓钥匙完成配置"])))
+        completion(.failure(NSError(domain: "com.luchong.smartstaykey", code: -1, userInfo: [NSLocalizedDescriptionKey: "尚未绑定房源凭证，请先打开乐寓钥匙完成配置"])))
         return
       }
       if self.isDemoProfile() {
@@ -485,7 +485,7 @@ final class AutoUnlockManager: NSObject {
     completion: @escaping (Result<String, Error>) -> Void
   ) {
     guard !gate.miniKey.isEmpty, !gate.deviceMac.isEmpty else {
-      completion(.failure(NSError(domain: "com.ajly.pass", code: -6, userInfo: [NSLocalizedDescriptionKey: "门禁远程开启失败（归家感应已启动）"])))
+      completion(.failure(NSError(domain: "com.luchong.smartstaykey", code: -6, userInfo: [NSLocalizedDescriptionKey: "门禁远程开启失败（归家感应已启动）"])))
       return
     }
     gateBleTarget = gate
@@ -499,7 +499,7 @@ final class AutoUnlockManager: NSObject {
       guard let self = self, let cb = self.gateBleCompletion else { return }
       self.gateBleCompletion = nil
       self.cleanupGateBleOnly()
-      cb(.failure(NSError(domain: "com.ajly.pass", code: -8, userInfo: [NSLocalizedDescriptionKey: "未搜索到门禁蓝牙（归家感应已启动）"])))
+      cb(.failure(NSError(domain: "com.luchong.smartstaykey", code: -8, userInfo: [NSLocalizedDescriptionKey: "未搜索到门禁蓝牙（归家感应已启动）"])))
     }
 
     let iosMap = loadGateIosIds()
@@ -840,7 +840,7 @@ final class AutoUnlockManager: NSObject {
       self.start()
       let prof = self.activeProfileDict()
       guard !(prof["token"] ?? "").isEmpty else {
-        completion(.failure(NSError(domain: "com.ajly.pass", code: -2, userInfo: [NSLocalizedDescriptionKey: "尚未绑定房源凭证，请先打开智寓钥匙完成配置"])))
+        completion(.failure(NSError(domain: "com.luchong.smartstaykey", code: -2, userInfo: [NSLocalizedDescriptionKey: "尚未绑定房源凭证，请先打开乐寓钥匙完成配置"])))
         return
       }
       if self.isDemoProfile() {
@@ -858,7 +858,7 @@ final class AutoUnlockManager: NSObject {
         guard let self = self, let cb = self.directRoomCompletion else { return }
         self.directRoomCompletion = nil
         self.hardSleep(reason: "快捷指令直开房门超时，已恢复休眠", notify: false)
-        cb(.failure(NSError(domain: "com.ajly.pass", code: -3, userInfo: [NSLocalizedDescriptionKey: "未连上房门锁蓝牙，请站在房门边重试"])))
+        cb(.failure(NSError(domain: "com.luchong.smartstaykey", code: -3, userInfo: [NSLocalizedDescriptionKey: "未连上房门锁蓝牙，请站在房门边重试"])))
       }
 
       if let iosId = prof["ios_id"],
@@ -889,7 +889,7 @@ final class AutoUnlockManager: NSObject {
       if let cb = self.directRoomCompletion {
         self.directRoomCompletion = nil
         self.hardSleep(reason: "直开房门响应超时，已休眠", notify: false)
-        cb(.failure(NSError(domain: "com.ajly.pass", code: -4, userInfo: [NSLocalizedDescriptionKey: "门锁未确认，请再按一次"])))
+        cb(.failure(NSError(domain: "com.luchong.smartstaykey", code: -4, userInfo: [NSLocalizedDescriptionKey: "门锁未确认，请再按一次"])))
       } else if Date() < self.deadlineAt {
         self.log("门前写指令未确认，1.2 秒后快速重试...")
         self.cancelRoomBleOnly()
@@ -1034,7 +1034,7 @@ final class AutoUnlockManager: NSObject {
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
         let code = json["code"] as? Int ?? 0
         if httpCode == 401 || code == 401 || code == 402 {
-          self.notifyUser(title: "⚠️ 通行授权凭证已过期", body: "凭证已失效，请打开智寓钥匙更新绑定")
+          self.notifyUser(title: "⚠️ 通行授权凭证已过期", body: "凭证已失效，请打开乐寓钥匙更新绑定")
           self.hardSleep(reason: "通行凭证已过期，已中止待命并休眠", notify: false)
           return
         }
@@ -1072,7 +1072,7 @@ final class AutoUnlockManager: NSObject {
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
           let code = json["code"] as? Int ?? 0
           if httpCode == 401 || code == 401 || code == 402 {
-            self.notifyUser(title: "⚠️ 通行授权凭证已过期", body: "凭证已失效，请打开智寓钥匙更新绑定")
+            self.notifyUser(title: "⚠️ 通行授权凭证已过期", body: "凭证已失效，请打开乐寓钥匙更新绑定")
             self.hardSleep(reason: "通行凭证已过期，已休眠", notify: false)
             return
           }

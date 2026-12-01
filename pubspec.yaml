@@ -1,7 +1,7 @@
 name: ajly_pass
-description: "智寓钥匙（AjlyPass）— 面向安居乐寓住户的第三方开源智能门锁、门禁与水电表助手（严禁商用）"
+description: "乐寓钥匙（AjlyPass）— 面向安居乐寓住户的第三方开源智能门锁、门禁与水电表助手（严禁商用）"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

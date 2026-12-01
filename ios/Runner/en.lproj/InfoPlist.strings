@@ -1,4 +1,4 @@
-"CFBundleDisplayName" = "SmartStay Key";
-"CFBundleName" = "SmartStay Key";
-"NSBluetoothAlwaysUsageDescription" = "SmartStay Key uses Bluetooth to scan and connect to your apartment smart lock and building entry gates when unlocking or arriving home.";
-"NSBluetoothPeripheralUsageDescription" = "SmartStay Key uses Bluetooth to communicate with your apartment smart lock and entry gates.";
+"CFBundleDisplayName" = "LeYu Key";
+"CFBundleName" = "LeYu Key";
+"NSBluetoothAlwaysUsageDescription" = "LeYu Key uses Bluetooth to scan and connect to your apartment smart lock and building entry gates when unlocking or arriving home.";
+"NSBluetoothPeripheralUsageDescription" = "LeYu Key uses Bluetooth to communicate with your apartment smart lock and entry gates.";

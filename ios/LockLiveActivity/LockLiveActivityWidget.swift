@@ -88,7 +88,7 @@ struct HomeReturnLiveActivityWidget: Widget {
             Image(systemName: "key.radiowaves.forward.fill")
               .font(.system(size: 11, weight: .semibold))
               .foregroundStyle(tint)
-            Text("智寓钥匙 · 归家联动")
+            Text("乐寓钥匙 · 归家联动")
               .font(.system(size: 11.5, weight: .semibold))
               .foregroundStyle(Color.white.opacity(0.78))
           }

@@ -1,4 +1,4 @@
-"CFBundleDisplayName" = "智寓钥匙";
-"CFBundleName" = "智寓钥匙";
-"NSBluetoothAlwaysUsageDescription" = "智寓钥匙需要使用蓝牙扫描并连接您的公寓智能门锁与单元门禁，以便在点击开锁或回家走近房门时发送开门指令。";
-"NSBluetoothPeripheralUsageDescription" = "智寓钥匙需要使用蓝牙连接您的公寓智能门锁与门禁设备以完成开门操作。";
+"CFBundleDisplayName" = "乐寓钥匙";
+"CFBundleName" = "乐寓钥匙";
+"NSBluetoothAlwaysUsageDescription" = "乐寓钥匙需要使用蓝牙扫描并连接您的公寓智能门锁与单元门禁，以便在点击开锁或回家走近房门时发送开门指令。";
+"NSBluetoothPeripheralUsageDescription" = "乐寓钥匙需要使用蓝牙连接您的公寓智能门锁与门禁设备以完成开门操作。";

@@ -23,7 +23,7 @@ Future<void> maybeShowPrivacyConsent(BuildContext context) async {
         backgroundColor: p.card,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
-          '欢迎使用智寓钥匙',
+          '欢迎使用乐寓钥匙',
           style: TextStyle(
             color: p.text,
             fontSize: 17,
@@ -170,8 +170,8 @@ class LegalPage extends StatelessWidget {
                       children: [
                         Text(
                           isPrivacy
-                              ? '智寓钥匙（SmartStay Key）隐私政策'
-                              : '智寓钥匙（SmartStay Key）用户协议',
+                              ? '乐寓钥匙（LeYu Key）隐私政策'
+                              : '乐寓钥匙（LeYu Key）用户协议',
                           style: TextStyle(
                             color: p.text,
                             fontSize: 16,
@@ -227,7 +227,7 @@ class LegalPage extends StatelessWidget {
 const List<(String, String)> _privacySections = [
   (
     '一、我们如何处理和存储您的数据',
-    '智寓钥匙（SmartStay Key）采用纯本地直连架构，不设任何开发者自有业务服务器或云端数据库。您主动导入的通行授权凭证、租约房间标识及蓝牙外设配对 UUID 仅存储在您当前 iPhone 设备的本地应用沙盒（UserDefaults / SharedPreferences）内，绝不会上传给开发者或任何第三方统计、广告平台。',
+    '乐寓钥匙（LeYu Key）采用纯本地直连架构，不设任何开发者自有业务服务器或云端数据库。您主动导入的通行授权凭证、租约房间标识及蓝牙外设配对 UUID 仅存储在您当前 iPhone 设备的本地应用沙盒（UserDefaults / SharedPreferences）内，绝不会上传给开发者或任何第三方统计、广告平台。',
   ),
   (
     '二、系统权限用途说明',
@@ -252,7 +252,7 @@ const List<(String, String)> _privacySections = [
 const List<(String, String)> _termsSections = [
   (
     '一、独立第三方工具声明',
-    '智寓钥匙（SmartStay Key）是由独立开发者开发的智能门锁、门禁与水电表便捷管理辅助工具。本应用与任何公寓租赁运营企业、物业管理方或门锁硬件制造商均不存在隶属、合作、赞助或官方授权关系。界面中展示的房源名称、设备编号及表计读数均来自用户本人合法授权绑定的名下在租房源。',
+    '乐寓钥匙（LeYu Key）是由独立开发者开发的智能门锁、门禁与水电表便捷管理辅助工具。本应用与任何公寓租赁运营企业、物业管理方或门锁硬件制造商均不存在隶属、合作、赞助或官方授权关系。界面中展示的房源名称、设备编号及表计读数均来自用户本人合法授权绑定的名下在租房源。',
   ),
   (
     '二、合法使用规范',

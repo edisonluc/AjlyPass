@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>智寓钥匙</string>
+	<string>乐寓钥匙</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -20,7 +20,7 @@
 		<string>en</string>
 	</array>
 	<key>CFBundleName</key>
-	<string>SmartStayKey</string>
+	<string>LeYuKey</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -33,7 +33,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>CFBundleURLName</key>
-			<string>com.ajly.pass</string>
+			<string>com.luchong.smartstaykey</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>smartkey</string>
@@ -54,9 +54,9 @@
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>智寓钥匙需要使用蓝牙扫描并连接您的公寓智能门锁与单元门禁，以便在点击开锁或回家走近房门时发送开门指令。</string>
+	<string>乐寓钥匙需要使用蓝牙扫描并连接您的公寓智能门锁与单元门禁，以便在点击开锁或回家走近房门时发送开门指令。</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>智寓钥匙需要使用蓝牙连接您的公寓智能门锁与门禁设备以完成开门操作。</string>
+	<string>乐寓钥匙需要使用蓝牙连接您的公寓智能门锁与门禁设备以完成开门操作。</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

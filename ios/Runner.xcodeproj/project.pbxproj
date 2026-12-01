@@ -274,14 +274,19 @@
 				TargetAttributes = {
 					331C8080294A63A400263BE5 = {
 						CreatedOnToolsVersion = 14.0;
+						DevelopmentTeam = JCLGGFTLPJ;
+						ProvisioningStyle = Automatic;
 						TestTargetID = 97C146ED1CF9000F007C117D;
 					};
 					97C146ED1CF9000F007C117D = {
 						CreatedOnToolsVersion = 7.3.1;
+						DevelopmentTeam = JCLGGFTLPJ;
 						LastSwiftMigration = 1100;
+						ProvisioningStyle = Automatic;
 					};
 					B20000102EC5000100B20001 = {
 						CreatedOnToolsVersion = 15.0;
+						DevelopmentTeam = JCLGGFTLPJ;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -512,8 +517,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.ajly.pass;
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = JCLGGFTLPJ;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luchong.smartstaykey;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -529,7 +535,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.ajly.pass.RunnerTests;
+				DEVELOPMENT_TEAM = JCLGGFTLPJ;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luchong.smartstaykey.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -546,7 +553,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.ajly.pass.RunnerTests;
+				DEVELOPMENT_TEAM = JCLGGFTLPJ;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luchong.smartstaykey.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Runner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Runner";
@@ -561,7 +569,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.ajly.pass.RunnerTests;
+				DEVELOPMENT_TEAM = JCLGGFTLPJ;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luchong.smartstaykey.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Runner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Runner";
@@ -692,8 +701,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.ajly.pass;
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = JCLGGFTLPJ;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luchong.smartstaykey;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -715,8 +725,9 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.ajly.pass;
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = JCLGGFTLPJ;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luchong.smartstaykey;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -741,7 +752,8 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.ajly.pass.LiveActivity;
+				DEVELOPMENT_TEAM = JCLGGFTLPJ;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luchong.smartstaykey.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG LIVE_ACTIVITY_EXTENSION";
@@ -769,7 +781,8 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.ajly.pass.LiveActivity;
+				DEVELOPMENT_TEAM = JCLGGFTLPJ;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luchong.smartstaykey.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = LIVE_ACTIVITY_EXTENSION;
@@ -798,7 +811,8 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.ajly.pass.LiveActivity;
+				DEVELOPMENT_TEAM = JCLGGFTLPJ;
+				PRODUCT_BUNDLE_IDENTIFIER = com.luchong.smartstaykey.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = LIVE_ACTIVITY_EXTENSION;
