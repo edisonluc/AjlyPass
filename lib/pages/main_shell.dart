@@ -22,6 +22,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _tab = 0;
+  final Set<int> _visitedTabs = {0};
   final List<Widget> _pages = const [HomePage(), GatePage(), MeterPage()];
 
   @override
@@ -62,12 +63,32 @@ class _MainShellState extends State<MainShell> {
     }
   }
 
+  void _selectTab(int index) {
+    if (_tab == index) return;
+    HapticFeedback.selectionClick();
+    final firstVisit = _visitedTabs.add(index);
+    setState(() => _tab = index);
+    activeTabSignal.value = index;
+    if (index == 1 && firstVisit) {
+      gateRefreshReq.value++;
+    } else if (index == 2 && firstVisit) {
+      meterRefreshReq.value++;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = NsPalette.of(context);
+    final highContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
     final overlay = p.isDark
         ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent)
         : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent);
+    final bottomSafe = math.max(MediaQuery.paddingOf(context).bottom, 10.0);
+
+    final barBg = highContrast ? p.card : p.tabBar;
+    final barBorder = highContrast
+        ? (p.isDark ? const Color(0x40FFFFFF) : const Color(0x33000000))
+        : p.tabBarBorder;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlay,
@@ -78,46 +99,84 @@ class _MainShellState extends State<MainShell> {
             Positioned.fill(
               child: IndexedStack(index: _tab, children: _pages),
             ),
+            // 底部边缘柔和渐变，使滚动列表与悬浮玻璃导航自然过渡
             Positioned(
-              left: 14,
-              right: 14,
-              bottom: math.max(MediaQuery.of(context).padding.bottom, 10),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(29),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                  child: Container(
-                    height: 58,
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: p.tabBar,
-                      borderRadius: BorderRadius.circular(29),
-                      border: Border.all(color: p.tabBarBorder, width: 1),
-                    ),
-                    child: Row(
-                      children: [
-                        _buildTabItem(
-                          p,
-                          index: 0,
-                          icon: CupertinoIcons.lock,
-                          activeIcon: CupertinoIcons.lock_fill,
-                          label: '门锁',
-                        ),
-                        _buildTabItem(
-                          p,
-                          index: 1,
-                          icon: CupertinoIcons.square_grid_2x2,
-                          activeIcon: CupertinoIcons.square_grid_2x2_fill,
-                          label: '公区',
-                        ),
-                        _buildTabItem(
-                          p,
-                          index: 2,
-                          icon: CupertinoIcons.speedometer,
-                          activeIcon: CupertinoIcons.speedometer,
-                          label: '水电',
-                        ),
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: bottomSafe + 72,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        p.bg.withValues(alpha: 0.0),
+                        p.bg.withValues(alpha: p.isDark ? 0.72 : 0.65),
                       ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: bottomSafe,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(29),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: p.isDark ? 0.42 : 0.09,
+                      ),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(29),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(
+                      sigmaX: highContrast ? 0 : 24,
+                      sigmaY: highContrast ? 0 : 24,
+                    ),
+                    child: Container(
+                      height: 58,
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: barBg,
+                        borderRadius: BorderRadius.circular(29),
+                        border: Border.all(color: barBorder, width: 1),
+                      ),
+                      child: Row(
+                        children: [
+                          _buildTabItem(
+                            p,
+                            index: 0,
+                            icon: CupertinoIcons.lock,
+                            activeIcon: CupertinoIcons.lock_fill,
+                            label: '门锁',
+                          ),
+                          _buildTabItem(
+                            p,
+                            index: 1,
+                            icon: CupertinoIcons.square_grid_2x2,
+                            activeIcon: CupertinoIcons.square_grid_2x2_fill,
+                            label: '公区',
+                          ),
+                          _buildTabItem(
+                            p,
+                            index: 2,
+                            icon: CupertinoIcons.bolt_circle,
+                            activeIcon: CupertinoIcons.bolt_circle_fill,
+                            label: '水电',
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -138,40 +197,40 @@ class _MainShellState extends State<MainShell> {
   }) {
     final active = _tab == index;
     return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (_tab != index) {
-            HapticFeedback.selectionClick();
-            setState(() => _tab = index);
-          }
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          height: double.infinity,
-          decoration: BoxDecoration(
-            color: active ? p.tabActiveBg : Colors.transparent,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                active ? activeIcon : icon,
-                size: 19,
-                color: active ? p.blueText : p.sub,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _selectTab(index),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            height: double.infinity,
+            decoration: BoxDecoration(
+              color: active ? p.tabActiveBg : Colors.transparent,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  active ? activeIcon : icon,
+                  size: 19,
                   color: active ? p.blueText : p.sub,
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    color: active ? p.blueText : p.sub,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

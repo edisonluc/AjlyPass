@@ -79,7 +79,7 @@ class LogPage extends StatelessWidget {
             Expanded(
               child: ValueListenableBuilder<List<String>>(
                 valueListenable: gLogs,
-                builder: (_, logs, _) {
+                builder: (context, logs, child) {
                   if (logs.isEmpty) {
                     return Center(
                       child: Text(

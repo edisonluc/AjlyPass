@@ -23,61 +23,116 @@ class GatePage extends StatefulWidget {
 
 class _GatePageState extends State<GatePage> {
   bool _loading = true;
+  bool _syncing = false;
+  int _loadSeq = 0;
   String? _error;
   List<Map<String, dynamic>> _doors = [];
-  final Set<int> _opening = {};
+  // key: door id 字符串, value: 'remote' | 'ble'
+  final Map<String, String> _openingMode = {};
   int _filterIdx = 0; // 0=全部, 1=远程支持, 2=仅蓝牙
 
   @override
   void initState() {
     super.initState();
     homeRefresh.addListener(_onSignal);
-    gateRefreshReq.addListener(_onSignal);
+    gateRefreshReq.addListener(_onGateReqSignal);
+    activeTabSignal.addListener(_onTabChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   @override
   void dispose() {
     homeRefresh.removeListener(_onSignal);
-    gateRefreshReq.removeListener(_onSignal);
+    gateRefreshReq.removeListener(_onGateReqSignal);
+    activeTabSignal.removeListener(_onTabChanged);
     super.dispose();
   }
 
   Future<void> _onSignal() async {
-    await _load();
+    await _load(silent: _doors.isNotEmpty);
+  }
+
+  Future<void> _onGateReqSignal() async {
+    await _load(silent: _doors.isNotEmpty);
+  }
+
+  void _onTabChanged() {
+    if (activeTabSignal.value == 1 &&
+        !_loading &&
+        !_syncing &&
+        cfgVal('token').isNotEmpty &&
+        (_error != null || _doors.isEmpty)) {
+      _load();
+    }
   }
 
   void _log(String s) => appLog(s);
 
-  Future<void> _load() async {
+  Future<void> _load({bool silent = false}) async {
+    final seq = ++_loadSeq;
+    if (cfgVal('token').isEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _syncing = false;
+        _doors = [];
+        _error = '尚未绑定房源凭证，绑定后可查看与开启社区公区门禁';
+      });
+      return;
+    }
+
+    final showFullLoading = !silent || _doors.isEmpty;
     setState(() {
-      _loading = true;
+      if (showFullLoading) {
+        _loading = true;
+      } else {
+        _syncing = true;
+      }
       _error = null;
     });
+
     try {
       final d = await apiRequest('GET', kPathGateList, null);
+      if (seq != _loadSeq || !mounted) return;
       if (d['code'] == 200 && d['data'] is List) {
-        _doors = (d['data'] as List)
+        final nextDoors = (d['data'] as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
+        _doors = nextDoors;
+        _error = null;
         _log('获取到 ${_doors.length} 台门禁');
         final iosIds = await loadGateIosIds();
         await AutoUnlockBridge.syncGates(_doors, iosIds);
       } else {
-        _error = '获取失败: ${d['msg'] ?? d['code']}';
+        if (_doors.isEmpty) {
+          _error = '获取失败: ${d['msg'] ?? d['code']}';
+        } else if (mounted) {
+          showNsToast(context, '刷新门禁失败: ${d['msg'] ?? d['code']}');
+        }
       }
     } catch (e) {
-      _error = '$e';
+      if (seq != _loadSeq || !mounted) return;
+      if (_doors.isEmpty) {
+        _error = '$e';
+      } else {
+        showNsToast(context, '$e');
+      }
+    } finally {
+      if (seq == _loadSeq && mounted) {
+        setState(() {
+          _loading = false;
+          _syncing = false;
+        });
+      }
     }
-    if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _openDoor(Map<String, dynamic> door) async {
-    final id = door['id'];
+    final idStr = '${door['id']}';
     final name = door['deviceName'] ?? '门禁';
     HapticFeedback.lightImpact();
-    setState(() => _opening.add(id));
-    _log('远程开门: $name (id=$id) ...');
+    setState(() => _openingMode[idStr] = 'remote');
+    _log('远程开门: $name (id=$idStr) ...');
     try {
       final r = await apiRequest('POST', kPathGateRemoteOpen, {
         'extCommunityId': door['extCommunityId'],
@@ -87,7 +142,7 @@ class _GatePageState extends State<GatePage> {
         _log('$name 远程开门成功');
         if (mounted) showNsToast(context, '$name 已远程开启');
         HapticFeedback.mediumImpact();
-        if (AutoUnlockBridge.shouldLinkThisGate('$id', '$name')) {
+        if (AutoUnlockBridge.shouldLinkThisGate(idStr, '$name')) {
           AutoUnlockBridge.startReturningHome(
             fromFirstFloor: true,
             reason: '开启联动门禁($name)',
@@ -101,12 +156,12 @@ class _GatePageState extends State<GatePage> {
       _log('$name 异常: $e');
       if (mounted) showNsToast(context, '$e');
     } finally {
-      if (mounted) setState(() => _opening.remove(id));
+      if (mounted) setState(() => _openingMode.remove(idStr));
     }
   }
 
   Future<void> _bleOpen(Map<String, dynamic> door) async {
-    final id = door['id'];
+    final idStr = '${door['id']}';
     final name = door['deviceName'] ?? '门禁';
     final mac = (door['deviceMac'] ?? '').toString();
     final miniKey = (door['miniKey'] ?? '').toString();
@@ -115,13 +170,13 @@ class _GatePageState extends State<GatePage> {
       return;
     }
     HapticFeedback.lightImpact();
-    setState(() => _opening.add(id));
+    setState(() => _openingMode[idStr] = 'ble');
     if (isDemoMode()) {
       await Future<void>.delayed(const Duration(milliseconds: 520));
       if (mounted) {
         HapticFeedback.mediumImpact();
         showNsToast(context, '示例演示：$name 蓝牙已开启');
-        setState(() => _opening.remove(id));
+        setState(() => _openingMode.remove(idStr));
       }
       return;
     }
@@ -131,14 +186,14 @@ class _GatePageState extends State<GatePage> {
     try {
       await ensureBlePermissions((m) => _log(m));
       final iosIds = await loadGateIosIds();
-      final iosId = iosIds[id.toString()];
+      final iosId = iosIds[idStr];
       link = await connectLock(
         mac: mac,
         iosId: iosId,
         serviceUuid: kDoorServiceUuid,
         onDeviceId: (devId) async {
           if (devId.isNotEmpty && devId != iosId) {
-            await saveGateIosId(id.toString(), devId);
+            await saveGateIosId(idStr, devId);
             final latest = await loadGateIosIds();
             await AutoUnlockBridge.syncGates(_doors, latest);
           }
@@ -155,7 +210,7 @@ class _GatePageState extends State<GatePage> {
         _log('$name 蓝牙开门成功');
         if (mounted) showNsToast(context, '$name 已开启');
         HapticFeedback.mediumImpact();
-        if (AutoUnlockBridge.shouldLinkThisGate('$id', '$name')) {
+        if (AutoUnlockBridge.shouldLinkThisGate(idStr, '$name')) {
           AutoUnlockBridge.startReturningHome(
             fromFirstFloor: true,
             reason: '蓝牙开启联动门禁($name)',
@@ -171,7 +226,7 @@ class _GatePageState extends State<GatePage> {
     } finally {
       link?.close();
       await AutoUnlockBridge.suspendManual(false);
-      if (mounted) setState(() => _opening.remove(id));
+      if (mounted) setState(() => _openingMode.remove(idStr));
     }
   }
 
@@ -223,15 +278,15 @@ class _GatePageState extends State<GatePage> {
     Map<String, dynamic> d,
     Map<String, dynamic> auState,
   ) {
-    final id = d['id'];
-    final idStr = '$id';
+    final idStr = '${d['id']}';
     final nameStr = (d['deviceName'] ?? '门禁').toString();
     final addrStr = (d['address'] ?? '').toString();
     final macStr = (d['deviceMac'] ?? '').toString();
     final remote = d['isSupportRemote'] == '1';
     final hasBle =
         (d['miniKey'] ?? '').toString().isNotEmpty && macStr.isNotEmpty;
-    final busy = _opening.contains(id);
+    final mode = _openingMode[idStr];
+    final busy = mode != null;
 
     final prefId = (auState['preferredGateId'] ?? '').toString();
     final isMainGate = prefId.isNotEmpty
@@ -263,36 +318,40 @@ class _GatePageState extends State<GatePage> {
                 ),
                 const SizedBox(width: 8),
                 if (defaultTargetPlatform == TargetPlatform.iOS)
-                  GestureDetector(
+                  NsPressable(
+                    pressedScale: 0.94,
                     onTap: () {
                       HapticFeedback.selectionClick();
                       AutoUnlockBridge.setPreferredGateId(idStr);
                     },
-                    child: isMainGate
-                        ? NsBadge(
-                            text: '归家联动默认',
-                            fg: p.blueText,
-                            bg: p.blueSoft,
-                          )
-                        : Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: p.cardElev,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Text(
-                              '设为默认',
-                              style: TextStyle(
-                                color: p.sub,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w500,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: isMainGate
+                          ? NsBadge(
+                              text: '归家联动默认',
+                              fg: p.blueText,
+                              bg: p.blueSoft,
+                            )
+                          : Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p.cardElev,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: p.border),
+                              ),
+                              child: Text(
+                                '设为默认',
+                                style: TextStyle(
+                                  color: p.sub,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
-                          ),
+                    ),
                   ),
               ],
             ),
@@ -307,8 +366,7 @@ class _GatePageState extends State<GatePage> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: p.sub,
-                fontSize: 11,
-                fontFamily: 'Menlo',
+                fontSize: 11.5,
                 fontFeatures: kTabular,
               ),
             ),
@@ -319,9 +377,10 @@ class _GatePageState extends State<GatePage> {
                   Expanded(
                     child: _GateActionBtn(
                       p: p,
+                      icon: CupertinoIcons.wifi,
                       label: '远程开门',
                       primary: true,
-                      busy: busy,
+                      busy: mode == 'remote',
                       onTap: busy ? null : () => _openDoor(d),
                     ),
                   ),
@@ -331,9 +390,10 @@ class _GatePageState extends State<GatePage> {
                   Expanded(
                     child: _GateActionBtn(
                       p: p,
+                      icon: CupertinoIcons.bluetooth,
                       label: remote ? '蓝牙开门' : '蓝牙近场开门',
                       primary: false,
-                      busy: busy && !remote,
+                      busy: mode == 'ble',
                       onTap: busy ? null : () => _bleOpen(d),
                     ),
                   ),
@@ -377,9 +437,14 @@ class _GatePageState extends State<GatePage> {
                   ),
                 ),
                 NsCircleIconButton(
-                  icon: const Icon(CupertinoIcons.refresh, size: 16),
+                  icon: _syncing
+                      ? CupertinoActivityIndicator(
+                          radius: 8,
+                          color: p.blueText,
+                        )
+                      : const Icon(CupertinoIcons.refresh, size: 16),
                   tooltip: '刷新门禁',
-                  onTap: _load,
+                  onTap: (_loading || _syncing) ? null : () => _load(),
                 ),
               ],
             ),
@@ -402,9 +467,11 @@ class _GatePageState extends State<GatePage> {
                   ),
                 ),
                 Text(
-                  _loading ? '同步中...' : '${_doors.length} 节点在线',
+                  (_loading || _syncing)
+                      ? '同步中...'
+                      : (_error != null ? '未同步' : '${_doors.length} 节点在线'),
                   style: TextStyle(
-                    color: p.sub,
+                    color: (_loading || _syncing) ? p.blueText : p.sub,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     fontFeatures: kTabular,
@@ -426,39 +493,78 @@ class _GatePageState extends State<GatePage> {
                 ? RefreshIndicator(
                     color: p.blue,
                     backgroundColor: p.card,
-                    onRefresh: _load,
+                    onRefresh: () => _load(),
                     child: ListView(
-                      padding: const EdgeInsets.all(32),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(24, 48, 24, 100),
                       children: [
+                        Icon(
+                          cfgVal('token').isEmpty
+                              ? CupertinoIcons.person_crop_circle_badge_exclam
+                              : CupertinoIcons.wifi_exclamationmark,
+                          size: 36,
+                          color: p.amber,
+                        ),
+                        const SizedBox(height: 12),
                         Text(
                           _error!,
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: p.amber, fontSize: 13),
-                        ),
-                        const SizedBox(height: 14),
-                        Center(
-                          child: TextButton(
-                            onPressed: () => pushSettings(context),
-                            child: Text(
-                              '前往设置绑定房源 ›',
-                              style: TextStyle(color: p.blueText),
-                            ),
+                          style: TextStyle(
+                            color: p.sub,
+                            fontSize: 13.5,
+                            height: 1.45,
                           ),
+                        ),
+                        const SizedBox(height: 16),
+                        Center(
+                          child: cfgVal('token').isEmpty
+                              ? FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: p.blue,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: () => pushSettings(context),
+                                  child: const Text(
+                                    '前往设置绑定房源',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                )
+                              : TextButton.icon(
+                                  onPressed: () => _load(),
+                                  icon: Icon(
+                                    CupertinoIcons.refresh,
+                                    size: 15,
+                                    color: p.blueText,
+                                  ),
+                                  label: Text(
+                                    '重新加载门禁列表',
+                                    style: TextStyle(
+                                      color: p.blueText,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
                         ),
                       ],
                     ),
                   )
                 : ValueListenableBuilder<Map<String, dynamic>>(
                     valueListenable: AutoUnlockBridge.status,
-                    builder: (_, auState, _) {
+                    builder: (context, auState, child) {
                       final linkEn = auState['linkAppGateOpen'] == true;
                       return RefreshIndicator(
                         color: p.blue,
                         backgroundColor: p.card,
-                        onRefresh: _load,
+                        onRefresh: () => _load(silent: true),
                         child: ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(14, 2, 14, 100),
+                          padding: const EdgeInsets.fromLTRB(14, 2, 14, 104),
                           children: [
                             _buildSegBar(p),
                             const SizedBox(height: 10),
@@ -498,9 +604,25 @@ class _GatePageState extends State<GatePage> {
                                   ),
                                 ),
                               ),
-                            ...filtered.map(
-                              (d) => _buildGateCard(p, d, auState),
-                            ),
+                            if (filtered.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 40,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    '当前筛选条件下暂无门禁设备',
+                                    style: TextStyle(
+                                      color: p.sub,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              ...filtered.map(
+                                (d) => _buildGateCard(p, d, auState),
+                              ),
                           ],
                         ),
                       );
@@ -515,6 +637,7 @@ class _GatePageState extends State<GatePage> {
 
 class _GateActionBtn extends StatelessWidget {
   final NsPalette p;
+  final IconData icon;
   final String label;
   final bool primary;
   final bool busy;
@@ -522,6 +645,7 @@ class _GateActionBtn extends StatelessWidget {
 
   const _GateActionBtn({
     required this.p,
+    required this.icon,
     required this.label,
     required this.primary,
     required this.busy,
@@ -530,14 +654,14 @@ class _GateActionBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return NsPressable(
       onTap: onTap,
+      pressedScale: 0.96,
       child: Container(
-        height: 38,
+        height: 40,
         decoration: BoxDecoration(
           color: primary ? p.blueSoft : p.cardElev,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(11),
           border: Border.all(
             color: primary ? p.blue.withValues(alpha: 0.30) : p.border,
           ),
@@ -548,13 +672,24 @@ class _GateActionBtn extends StatelessWidget {
                 radius: 8,
                 color: primary ? p.blueText : p.text,
               )
-            : Text(
-                label,
-                style: TextStyle(
-                  color: primary ? p.blueText : p.text,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 14,
+                    color: primary ? p.blueText : p.sub,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: primary ? p.blueText : p.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
       ),
     );

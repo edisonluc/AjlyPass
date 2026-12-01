@@ -174,8 +174,8 @@ class _NsAutoUnlockSectionState extends State<NsAutoUnlockSection> {
                 ),
               ),
               if (isIdle)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                NsPressable(
+                  pressedScale: 0.95,
                   onTap: () async {
                     HapticFeedback.lightImpact();
                     await AutoUnlockBridge.startReturningHome(
@@ -189,12 +189,33 @@ class _NsAutoUnlockSectionState extends State<NsAutoUnlockSection> {
                       );
                     }
                   },
-                  child: Text(
-                    '启动归家待命',
-                    style: TextStyle(
-                      color: p.blueText,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.blueSoft,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          CupertinoIcons.play_fill,
+                          size: 10,
+                          color: p.blueText,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '启动归家待命',
+                          style: TextStyle(
+                            color: p.blueText,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 )
@@ -322,7 +343,8 @@ class _NsAutoUnlockSectionState extends State<NsAutoUnlockSection> {
                         ),
                       ],
                     ),
-                    GestureDetector(
+                    NsPressable(
+                      pressedScale: 0.95,
                       onTap: () async {
                         HapticFeedback.mediumImpact();
                         await AutoUnlockBridge.stopAndSleep();
@@ -543,8 +565,8 @@ class _NsAutoUnlockSectionState extends State<NsAutoUnlockSection> {
               ),
               Divider(height: 1, thickness: 1, color: p.divider),
 
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              NsPressable(
+                pressedScale: 0.99,
                 onTap: () => _pickPreferredGate(context, p),
                 child: SizedBox(
                   height: 48,

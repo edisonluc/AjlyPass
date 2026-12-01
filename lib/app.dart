@@ -10,7 +10,7 @@ class AjlyPassApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: gThemeMode,
-      builder: (_, mode, _) {
+      builder: (context, mode, child) {
         return MaterialApp(
           title: 'SmartStay Key',
           onGenerateTitle: (ctx) {

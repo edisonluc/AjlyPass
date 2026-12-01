@@ -1,43 +1,64 @@
 name: build-ipa
 
 on:
-  workflow_dispatch:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS Runner 类型（默认 macos-15-intel 避开 arm64 排队拥堵）'
+        required: false
+        default: 'macos-15-intel'
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-latest
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-latest
-    timeout-minutes: 40
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Install dependencies
+      - name: Install dependencies (SPM enabled)
         run: |
+          flutter config --enable-swift-package-manager
           rm -f pubspec.lock
           flutter pub get
 
-      - name: Run unit tests
-        run: flutter test
+      - name: Static analysis & unit tests
+        run: |
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
 
       - name: Build unsigned iOS archive
         run: flutter build ipa --release --no-codesign
 
       - name: Package unsigned IPA
         run: |
+          rm -rf build/ipa_payload build/AjlyPass-unsigned.ipa
           mkdir -p build/ipa_payload/Payload
           cp -R build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app \
                 build/ipa_payload/Payload/
           cd build/ipa_payload
-          zip -qry ../AjlyPass_unsigned.ipa Payload
+          zip -qry ../AjlyPass-unsigned.ipa Payload
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: AjlyPass-unsigned-ipa
-          path: build/AjlyPass_unsigned.ipa
+          path: build/AjlyPass-unsigned.ipa
+          if-no-files-found: error

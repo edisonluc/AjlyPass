@@ -26,6 +26,7 @@ const List<String> kAllCfgKeys = [
   'customer_id',
   'ios_id',
   'address',
+  'battery',
 ];
 
 final Map<String, String> _cfg = {};
@@ -58,12 +59,15 @@ Future<String> activateDemoProfile() async {
     'company_id': 'SZ-01',
     'mac': 'A4C138704B1E',
     'address': '云栖智寓A栋704房',
+    'battery': '86',
     'ios_id': '00000000-0000-0000-0000-000000000704',
   };
   activeProfile = demoName;
   applyActiveProfile();
   await saveProfiles();
   homeRefresh.value++;
+  gateRefreshReq.value++;
+  meterRefreshReq.value++;
   appLog('已加载离线示例房源：$demoName');
   return '已进入示例房源体验模式（云栖智寓A栋 704房）';
 }
@@ -82,8 +86,15 @@ Future<void> clearAllLocalData() async {
     await p.remove('cfg_$k');
   }
   await p.remove('custom_token');
+  for (final k in p.getKeys().toList()) {
+    if (k.startsWith('meter_daily_snapshots_v1')) {
+      await p.remove(k);
+    }
+  }
   await AutoUnlockBridge.syncProfile('{}', '');
   homeRefresh.value++;
+  gateRefreshReq.value++;
+  meterRefreshReq.value++;
 }
 
 Map<String, String> buildHeadersWith({
@@ -242,6 +253,7 @@ Future<String> autoDiscoverAndSaveFromToken(String rawInput) async {
     }
 
     String mac = '';
+    String battery = '';
     String address = '$propName$doorNum';
     try {
       final lockResp = await http
@@ -259,6 +271,8 @@ Future<String> autoDiscoverAndSaveFromToken(String rawInput) async {
       if (lockMap['code'] == 200 && lockMap['data'] is Map) {
         final ld = Map<String, dynamic>.from(lockMap['data'] as Map);
         mac = '${ld['mac'] ?? ''}'.trim();
+        final bat = '${ld['batteryLevel'] ?? ''}'.trim();
+        if (bat.isNotEmpty && bat != 'null') battery = bat;
         final lAddr = '${ld['address'] ?? ''}'.trim();
         if (lAddr.isNotEmpty) address = lAddr;
       }
@@ -278,6 +292,7 @@ Future<String> autoDiscoverAndSaveFromToken(String rawInput) async {
       if (companyId.isNotEmpty) 'company_id': companyId,
       if (mac.isNotEmpty) 'mac': mac,
       if (address.isNotEmpty) 'address': address,
+      if (battery.isNotEmpty) 'battery': battery,
       if (inheritedIosId.isNotEmpty) 'ios_id': inheritedIosId,
     };
     profiles[profName] = entry;

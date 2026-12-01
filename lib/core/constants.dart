@@ -10,6 +10,8 @@ const String kPathGateRemoteOpen = '/api/wechat/smart/door/control/remote/open';
 const String kPathGateOpenRecord = '/api/wechat/smart/door/control/open/record';
 const String kPathMeterList = '/api/wechat/smart/device/detail';
 const String kPathWaterInfo = '/api/wechat/water/getInfo';
+const String kPathElectricRecord = '/api/wechat/smart/electricity/usage';
+const String kPathWaterRecord = '/api/wechat/water/getMoreUseHistory';
 
 const String kWxMiniAppId = 'wxb8f1a397304ee2ba';
 const String kModel = 'microsoft';

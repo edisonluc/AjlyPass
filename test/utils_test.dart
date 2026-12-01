@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ajly_pass/core/utils.dart';
+import 'package:ajly_pass/pages/meter_record_page.dart';
 import 'package:ajly_pass/services/profile_store.dart';
 
 void main() {
@@ -46,6 +47,76 @@ void main() {
     test('recognizes App Review demo code', () {
       expect(extractTokenFromAnyText('DEMO-2026'), kDemoToken);
       expect(extractTokenFromAnyText('demo-ajly-2026'), kDemoToken);
+    });
+  });
+
+  group('parseMeterHistoryPayload', () {
+    test('parses electric usage payload accurately', () {
+      final raw = [
+        {
+          'id': 60323826,
+          'deviceId': 32289,
+          'deviceNo': '010124050435',
+          'instantValue': 2255.16,
+          'thisValue': 2255.16,
+          'lastValue': 2253.95,
+          'usageElectricity': 1.21,
+          'publicUsageElectricity': 0,
+          'usageTime': '2026-11-29',
+        },
+        {
+          'id': 60430046,
+          'deviceId': 32289,
+          'deviceNo': '010124050435',
+          'instantValue': 2258.13,
+          'thisValue': 2258.13,
+          'lastValue': 2255.16,
+          'usageElectricity': 2.97,
+          'publicUsageElectricity': 0.15,
+          'usageTime': '2026-11-30',
+        },
+      ];
+      final res = parseMeterHistoryPayload(raw, isElectric: true);
+      expect(res.records.length, 2);
+      expect(res.records.first.date, '2026-11-30');
+      expect(res.records.first.reading, 2258.13);
+      expect(res.records.first.usage, 2.97);
+      expect(res.records.first.publicUsage, 0.15);
+      expect(res.records.last.date, '2026-11-29');
+    });
+
+    test('parses water getMoreUseHistory payload accurately', () {
+      final raw = {
+        'todayUsed': 0,
+        'mouthUsed': 0.08,
+        'totalUsed': 0.31,
+        'unPaidUsed': 0.0,
+        'records': [
+          {
+            'deviceNo': '00010524050089',
+            'deviceValue': 0.0,
+            'totalUseWater': 46.01,
+            'currentUseWater': 0.08,
+            'readTime': '2026-11-30',
+            'createTime': 1796058043000,
+          },
+          {
+            'deviceNo': '00010524050089',
+            'deviceValue': 0.0,
+            'totalUseWater': 45.93,
+            'currentUseWater': 0.12,
+            'readTime': '2026-11-29',
+            'createTime': 1795971643000,
+          },
+        ],
+      };
+      final res = parseMeterHistoryPayload(raw, isElectric: false);
+      expect(res.unPaidUsed, 0.0);
+      expect(res.totalUsed, 0.31);
+      expect(res.records.length, 2);
+      expect(res.records.first.date, '2026-11-30');
+      expect(res.records.first.reading, 46.01);
+      expect(res.records.first.usage, 0.08);
     });
   });
 }

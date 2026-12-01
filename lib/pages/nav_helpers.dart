@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:ajly_pass/core/logger.dart';
 import 'package:ajly_pass/pages/legal_page.dart';
 import 'package:ajly_pass/pages/log_page.dart';
+import 'package:ajly_pass/pages/meter_record_page.dart';
 import 'package:ajly_pass/pages/settings_page.dart';
 import 'package:ajly_pass/services/profile_store.dart';
 
@@ -27,5 +28,19 @@ void pushLegal(BuildContext context, LegalDocType type) {
   Navigator.push(
     context,
     CupertinoPageRoute(builder: (_) => LegalPage(type: type)),
+  );
+}
+
+void pushMeterRecords(
+  BuildContext context, {
+  required bool isElectric,
+  required Map<String, dynamic> meterData,
+}) {
+  Navigator.push(
+    context,
+    CupertinoPageRoute(
+      builder: (_) =>
+          MeterRecordPage(isElectric: isElectric, meterData: meterData),
+    ),
   );
 }

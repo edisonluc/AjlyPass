@@ -39,10 +39,14 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _switchTo(String name) async {
     if (name == _current) return;
+    HapticFeedback.selectionClick();
     _current = name;
     activeProfile = name;
     await saveProfiles();
     applyActiveProfile();
+    homeRefresh.value++;
+    gateRefreshReq.value++;
+    meterRefreshReq.value++;
     final rawTok = (profiles[name] ?? const {})['token'] ?? '';
     setState(() {
       _tokenCtrl.text = rawTok == kDemoToken ? '' : rawTok;
@@ -81,6 +85,9 @@ class _SettingsPageState extends State<SettingsPage> {
     activeProfile = _current;
     await saveProfiles();
     applyActiveProfile();
+    homeRefresh.value++;
+    gateRefreshReq.value++;
+    meterRefreshReq.value++;
     final rawTok = (profiles[_current] ?? const {})['token'] ?? '';
     setState(() {
       _tokenCtrl.text = rawTok == kDemoToken ? '' : rawTok;
@@ -182,7 +189,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _buildThemeSelector(NsPalette p) {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: gThemeMode,
-      builder: (_, mode, _) {
+      builder: (context, mode, child) {
         final items = [
           (ThemeMode.dark, '纯黑 OLED'),
           (ThemeMode.light, '极简浅色'),
@@ -239,8 +246,8 @@ class _SettingsPageState extends State<SettingsPage> {
     Color? tint,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return NsPressable(
+      pressedScale: 0.99,
       onTap: onTap,
       child: SizedBox(
         height: 46,
@@ -486,13 +493,21 @@ class _SettingsPageState extends State<SettingsPage> {
                                           ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                GestureDetector(
-                                  onTap: _deleteProfile,
-                                  child: Icon(
-                                    CupertinoIcons.trash,
-                                    size: 15,
-                                    color: p.muted,
+                                const SizedBox(width: 4),
+                                Tooltip(
+                                  message: '移除当前房源配置',
+                                  child: NsPressable(
+                                    pressedScale: 0.90,
+                                    onTap: _deleteProfile,
+                                    child: SizedBox(
+                                      width: 36,
+                                      height: 36,
+                                      child: Icon(
+                                        CupertinoIcons.trash,
+                                        size: 16,
+                                        color: p.muted,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -603,6 +618,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         TextField(
                           controller: _tokenCtrl,
                           maxLines: 3,
+                          onTapOutside: (_) =>
+                              FocusManager.instance.primaryFocus?.unfocus(),
                           style: TextStyle(
                             color: p.text,
                             fontSize: 12,
@@ -633,9 +650,9 @@ class _SettingsPageState extends State<SettingsPage> {
                         const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
-                          height: 40,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
+                          height: 42,
+                          child: NsPressable(
+                            pressedScale: 0.98,
                             onTap: _syncing ? null : _syncFromInput,
                             child: Container(
                               decoration: BoxDecoration(
@@ -660,13 +677,13 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (!demoActive) ...[
                           const SizedBox(height: 10),
                           Center(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
+                            child: NsPressable(
+                              pressedScale: 0.97,
                               onTap: _enterDemoMode,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                  horizontal: 8,
+                                  vertical: 6,
+                                  horizontal: 10,
                                 ),
                                 child: Text(
                                   '暂未入住？加载示例房源预览完整功能 ›',
@@ -721,7 +738,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         _buildSupportRow(
                           p: p,
                           icon: CupertinoIcons.doc_plaintext,
-                          label: '用户协议与独立工具声明',
+                          label: '用户协议',
                           onTap: () => pushLegal(context, LegalDocType.terms),
                         ),
                         Divider(height: 1, thickness: 1, color: p.divider),

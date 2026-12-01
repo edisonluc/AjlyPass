@@ -35,16 +35,19 @@ class _HomePageState extends State<HomePage> {
   String _lockIdStr = '';
   String _lockMac = '';
   String _lockAddr = '';
+  String _batteryLevel = '';
   Timer? _resetTimer;
 
   @override
   void initState() {
     super.initState();
+    _lockMac = cfgVal('mac');
+    _lockAddr = cfgVal('address');
+    _batteryLevel = cfgVal('battery');
     FlutterBluePlus.adapterState.first.then((_) {}).catchError((_) {});
     homeRefresh.addListener(_onRefreshSignal);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await loadProfiles();
-      homeRefresh.value++;
+      _refreshLockInfo();
       if (mounted) {
         await maybeShowPrivacyConsent(context);
       }
@@ -64,8 +67,10 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         _lockMac = cfgVal('mac');
         _lockAddr = cfgVal('address');
+        _batteryLevel = cfgVal('battery');
         if (cfgVal('token').isEmpty) {
           _lockIdStr = '';
+          _batteryLevel = '';
         }
       });
       _refreshLockInfo();
@@ -79,13 +84,20 @@ class _HomePageState extends State<HomePage> {
       if (d['code'] == 200 && d['data'] is Map) {
         final lock = Map<String, dynamic>.from(d['data'] as Map);
         if (!mounted) return;
+        final bat = (lock['batteryLevel'] ?? '').toString().trim();
         setState(() {
           _lockIdStr = (lock['id'] ?? '').toString();
           _lockMac = (lock['mac'] ?? cfgVal('mac')).toString();
           _lockAddr = (lock['address'] ?? '').toString();
+          if (bat.isNotEmpty && bat != 'null') {
+            _batteryLevel = bat;
+          }
         });
         if (_lockAddr.isNotEmpty && _lockAddr != cfgVal('address')) {
           saveProfileField('address', _lockAddr);
+        }
+        if (bat.isNotEmpty && bat != 'null' && bat != cfgVal('battery')) {
+          saveProfileField('battery', bat);
         }
         _log('门锁信息已刷新 (id=$_lockIdStr)');
       }
@@ -308,8 +320,8 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(width: 10),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              NsPressable(
+                pressedScale: 0.96,
                 onTap: () async {
                   HapticFeedback.mediumImpact();
                   final msg = await activateDemoProfile();
@@ -417,8 +429,11 @@ class _HomePageState extends State<HomePage> {
       stateColor = p.amber;
     }
 
+    final batNum = int.tryParse(_batteryLevel);
+    final lowBat = batNum != null && batNum <= 20;
+
     return NsCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -436,7 +451,7 @@ class _HomePageState extends State<HomePage> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: p.text,
-                        fontSize: 18,
+                        fontSize: 18.5,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.3,
                       ),
@@ -463,57 +478,112 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ],
                     ),
-                    if (_lockMac.isNotEmpty) ...[
-                      const SizedBox(height: 5),
-                      Text(
-                        'MAC ${prettyMac(_lockMac)}',
-                        style: TextStyle(
-                          color: p.muted,
-                          fontSize: 10.5,
-                          fontFamily: 'Menlo',
-                          fontFeatures: kTabular,
-                        ),
+                    if (_lockMac.isNotEmpty || batNum != null) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 3,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (_lockMac.isNotEmpty)
+                            Text(
+                              'MAC ${prettyMac(_lockMac)}',
+                              style: TextStyle(
+                                color: p.muted,
+                                fontSize: 11,
+                                fontFeatures: kTabular,
+                              ),
+                            ),
+                          if (batNum != null)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  lowBat
+                                      ? CupertinoIcons.battery_25
+                                      : CupertinoIcons.battery_100,
+                                  size: 13,
+                                  color: lowBat ? p.amber : p.sub,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '$batNum%',
+                                  style: TextStyle(
+                                    color: lowBat ? p.amber : p.sub,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: kTabular,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
                       ),
                     ],
                   ],
                 ),
               ),
               const SizedBox(width: 12),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _busy ? null : _open,
-                child: NsRingGauge(
-                  size: 64,
-                  strokeWidth: 3.6,
-                  progress: ringProgress,
-                  color: ringColor,
-                  trackColor: p.ringTrack,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(ringIcon, size: 19, color: p.text),
-                      const SizedBox(height: 2),
-                      Text(
-                        ringLabel,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: _success
-                              ? p.green
-                              : (isArmed ? p.amber : p.blueText),
+              Semantics(
+                button: true,
+                label: '${parts.heroName}，$ringLabel',
+                child: NsPressable(
+                  pressedScale: 0.92,
+                  pressedOpacity: 0.85,
+                  onTap: _busy ? null : _open,
+                  child: NsRingGauge(
+                    size: 66,
+                    strokeWidth: 3.8,
+                    progress: ringProgress,
+                    color: ringColor,
+                    trackColor: p.ringTrack,
+                    child: Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: ringColor.withValues(
+                          alpha: p.isDark ? 0.12 : 0.08,
                         ),
                       ),
-                    ],
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            transitionBuilder: (child, anim) =>
+                                ScaleTransition(scale: anim, child: child),
+                            child: Icon(
+                              ringIcon,
+                              key: ValueKey<IconData>(ringIcon),
+                              size: 19,
+                              color: _success ? p.green : p.text,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            ringLabel,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: _success
+                                  ? p.green
+                                  : (isArmed ? p.amber : p.blueText),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
             ],
           ),
           if (_errorMsg != null) ...[
-            const SizedBox(height: 11),
+            const SizedBox(height: 12),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
               decoration: BoxDecoration(
                 color: p.amberSoft,
                 borderRadius: BorderRadius.circular(10),
@@ -529,19 +599,22 @@ class _HomePageState extends State<HomePage> {
                   Expanded(
                     child: Text(
                       _errorMsg!,
-                      style: TextStyle(color: p.amber, fontSize: 11.5),
+                      style: TextStyle(color: p.amber, fontSize: 12),
                     ),
                   ),
                   if (cfgVal('token').isEmpty || _errorMsg!.contains('过期'))
-                    GestureDetector(
+                    NsPressable(
                       onTap: () => pushSettings(context),
                       child: Padding(
-                        padding: const EdgeInsets.only(left: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         child: Text(
                           '更新凭证 ›',
                           style: TextStyle(
                             color: p.blueText,
-                            fontSize: 11.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
                         ),

@@ -77,7 +77,7 @@ Future<void> maybeShowPrivacyConsent(BuildContext context) async {
                       );
                     },
                     child: Text(
-                      '阅读《用户服务与免责声明》',
+                      '阅读《用户协议》',
                       style: TextStyle(
                         color: p.blueText,
                         fontSize: 12.5,
@@ -126,7 +126,7 @@ class LegalPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = NsPalette.of(context);
     final isPrivacy = type == LegalDocType.privacy;
-    final title = isPrivacy ? '隐私政策' : '用户协议与独立声明';
+    final title = isPrivacy ? '隐私政策' : '用户协议';
     final sections = isPrivacy ? _privacySections : _termsSections;
 
     return Scaffold(
@@ -169,7 +169,9 @@ class LegalPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          isPrivacy ? '智寓钥匙（SmartStay Key）隐私政策' : '用户服务协议与独立工具声明',
+                          isPrivacy
+                              ? '智寓钥匙（SmartStay Key）隐私政策'
+                              : '智寓钥匙（SmartStay Key）用户协议',
                           style: TextStyle(
                             color: p.text,
                             fontSize: 16,

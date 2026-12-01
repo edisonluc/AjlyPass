@@ -6,37 +6,114 @@ import 'package:flutter/services.dart';
 
 import 'package:ajly_pass/core/theme.dart';
 
+class NsPressable extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final double pressedScale;
+  final double pressedOpacity;
+  final HitTestBehavior behavior;
+
+  const NsPressable({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.pressedScale = 0.97,
+    this.pressedOpacity = 0.78,
+    this.behavior = HitTestBehavior.opaque,
+  });
+
+  @override
+  State<NsPressable> createState() => _NsPressableState();
+}
+
+class _NsPressableState extends State<NsPressable> {
+  bool _down = false;
+
+  void _setDown(bool v) {
+    if (_down == v) return;
+    setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onTap == null) return widget.child;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final dur = reduceMotion
+        ? Duration.zero
+        : Duration(milliseconds: _down ? 80 : 180);
+
+    return GestureDetector(
+      behavior: widget.behavior,
+      onTapDown: (_) => _setDown(true),
+      onTapUp: (_) => _setDown(false),
+      onTapCancel: () => _setDown(false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: (_down && !reduceMotion) ? widget.pressedScale : 1.0,
+        duration: dur,
+        curve: Curves.easeOutCubic,
+        child: AnimatedOpacity(
+          opacity: _down ? widget.pressedOpacity : 1.0,
+          duration: dur,
+          curve: Curves.easeOutCubic,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
 class NsCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? borderColor;
+  final VoidCallback? onTap;
 
   const NsCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(15),
     this.borderColor,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final p = NsPalette.of(context);
-    return Container(
+    final box = Container(
       width: double.infinity,
       padding: padding,
       decoration: BoxDecoration(
         color: p.card,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: borderColor ?? p.border, width: 1),
+        boxShadow: p.isDark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x07000000),
+                  blurRadius: 12,
+                  offset: Offset(0, 3),
+                ),
+              ],
       ),
       child: child,
     );
+    if (onTap != null) {
+      return NsPressable(
+        onTap: onTap,
+        pressedScale: 0.985,
+        pressedOpacity: 0.88,
+        child: box,
+      );
+    }
+    return box;
   }
 }
 
 class NsCircleIconButton extends StatelessWidget {
   final Widget icon;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final String? tooltip;
   final Color? tint;
 
@@ -51,28 +128,44 @@ class NsCircleIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = NsPalette.of(context);
-    final btn = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: Center(
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: p.circleBtn,
-              shape: BoxShape.circle,
-              border: Border.all(color: p.border, width: 1),
-            ),
-            alignment: Alignment.center,
-            child: IconTheme(
-              data: IconThemeData(color: tint ?? p.blueText, size: 17),
-              child: icon,
+    final btn = Semantics(
+      button: true,
+      label: tooltip,
+      child: NsPressable(
+        pressedScale: 0.92,
+        pressedOpacity: 0.75,
+        onTap: onTap == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                onTap!();
+              },
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: p.circleBtn,
+                shape: BoxShape.circle,
+                border: Border.all(color: p.border, width: 1),
+                boxShadow: p.isDark
+                    ? null
+                    : const [
+                        BoxShadow(
+                          color: Color(0x08000000),
+                          blurRadius: 6,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+              ),
+              alignment: Alignment.center,
+              child: IconTheme(
+                data: IconThemeData(color: tint ?? p.blueText, size: 17),
+                child: icon,
+              ),
             ),
           ),
         ),
@@ -105,18 +198,42 @@ class NsRingGauge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _NsRingPainter(
-          progress: progress.clamp(0.0, 1.0),
-          color: color,
-          trackColor: trackColor,
-          strokeWidth: strokeWidth,
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final target = progress.clamp(0.0, 1.0);
+    if (reduceMotion) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _NsRingPainter(
+            progress: target,
+            color: color,
+            trackColor: trackColor,
+            strokeWidth: strokeWidth,
+          ),
+          child: Center(child: child),
         ),
-        child: Center(child: child),
-      ),
+      );
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: target),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+      builder: (context, animProgress, w) {
+        return SizedBox(
+          width: size,
+          height: size,
+          child: CustomPaint(
+            painter: _NsRingPainter(
+              progress: animProgress,
+              color: color,
+              trackColor: trackColor,
+              strokeWidth: strokeWidth,
+            ),
+            child: Center(child: child),
+          ),
+        );
+      },
     );
   }
 }

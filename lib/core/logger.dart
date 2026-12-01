@@ -9,6 +9,7 @@ final ValueNotifier<List<String>> gLogs = ValueNotifier<List<String>>([]);
 final ValueNotifier<int> homeRefresh = ValueNotifier<int>(0);
 final ValueNotifier<int> gateRefreshReq = ValueNotifier<int>(0);
 final ValueNotifier<int> meterRefreshReq = ValueNotifier<int>(0);
+final ValueNotifier<int> activeTabSignal = ValueNotifier<int>(0);
 
 void appLog(String s) {
   final n = DateTime.now();
