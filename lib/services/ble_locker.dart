@@ -59,6 +59,85 @@ Future<void> saveGateIosId(String doorId, String iosId) async {
   await p.setString('gate_ios_ids_v1', jsonEncode(map));
 }
 
+bool _preDiscoverRunning = false;
+
+/// 在前台打开首页且尚未缓存门锁 iOS 外设 UUID 时，静默扫描一次广播自动补齐直连标识，保障锁屏硬件唤醒可用
+Future<String?> silentPreDiscoverRoomIosId(String mac) async {
+  if (_preDiscoverRunning) return null;
+  if (defaultTargetPlatform != TargetPlatform.iOS &&
+      defaultTargetPlatform != TargetPlatform.macOS) {
+    return null;
+  }
+  final macClean = mac.toUpperCase().replaceAll(':', '').trim();
+  if (macClean.length != 12) return null;
+  final macBytes = <int>[
+    for (var i = 0; i < 12; i += 2)
+      int.parse(macClean.substring(i, i + 2), radix: 16),
+  ];
+
+  _preDiscoverRunning = true;
+  StreamSubscription<List<ScanResult>>? sub;
+  try {
+    final state = await FlutterBluePlus.adapterState
+        .where(
+          (s) =>
+              s == BluetoothAdapterState.on ||
+              s == BluetoothAdapterState.off ||
+              s == BluetoothAdapterState.unauthorized,
+        )
+        .first
+        .timeout(
+          const Duration(seconds: 3),
+          onTimeout: () => BluetoothAdapterState.unknown,
+        );
+    if (state != BluetoothAdapterState.on) return null;
+    if (FlutterBluePlus.isScanningNow) return null;
+
+    final found = Completer<String?>();
+    sub = FlutterBluePlus.scanResults.listen((rs) {
+      if (found.isCompleted) return;
+      for (final r in rs) {
+        var hit = false;
+        for (final d in r.advertisementData.manufacturerData.values) {
+          if (bytesContain(d, macBytes)) {
+            hit = true;
+            break;
+          }
+        }
+        if (!hit) {
+          for (final d in r.advertisementData.serviceData.values) {
+            if (bytesContain(d, macBytes)) {
+              hit = true;
+              break;
+            }
+          }
+        }
+        if (hit) {
+          found.complete(r.device.remoteId.str);
+          break;
+        }
+      }
+    });
+
+    await FlutterBluePlus.startScan(timeout: const Duration(seconds: 4));
+    final id = await found.future.timeout(
+      const Duration(milliseconds: 4300),
+      onTimeout: () => null,
+    );
+    return id;
+  } catch (_) {
+    return null;
+  } finally {
+    try {
+      await sub?.cancel();
+      if (FlutterBluePlus.isScanningNow) {
+        await FlutterBluePlus.stopScan();
+      }
+    } catch (_) {}
+    _preDiscoverRunning = false;
+  }
+}
+
 Future<LockLink> _finishLink(
   BluetoothDevice dev, {
   String serviceUuid = kRoomServiceUuid,

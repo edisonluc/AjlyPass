@@ -99,12 +99,30 @@ class _HomePageState extends State<HomePage> {
         if (bat.isNotEmpty && bat != 'null' && bat != cfgVal('battery')) {
           saveProfileField('battery', bat);
         }
+        if (_lockMac.isNotEmpty && _lockMac != cfgVal('mac')) {
+          await saveProfileField('mac', _lockMac);
+        }
         _log('门锁信息已刷新 (id=$_lockIdStr)');
+        _maybePreCacheIosId();
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => _lockMac = cfgVal('mac'));
       _log('门锁信息获取失败: $e');
+      _maybePreCacheIosId();
+    }
+  }
+
+  Future<void> _maybePreCacheIosId() async {
+    if (_busy || isDemoMode()) return;
+    final mac = (_lockMac.isNotEmpty ? _lockMac : cfgVal('mac')).trim();
+    if (mac.isEmpty || cfgVal('ios_id').isNotEmpty) return;
+    final discoveredId = await silentPreDiscoverRoomIosId(mac);
+    if (discoveredId != null &&
+        discoveredId.isNotEmpty &&
+        cfgVal('ios_id').isEmpty) {
+      await saveProfileField('ios_id', discoveredId);
+      _log('已自动识别并缓存门锁蓝牙标识，锁屏自动开锁已就绪');
     }
   }
 
