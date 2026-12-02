@@ -11,7 +11,11 @@ EXPORT_DIR="$ROOT_DIR/build/ios/ipa_upload"
 
 echo "1/3 同步 Flutter Release 配置..."
 flutter pub get
-flutter build ios --config-only --release
+if [ -n "${WX_MINI_APP_ID:-}" ]; then
+  flutter build ios --config-only --release --dart-define="WX_MINI_APP_ID=${WX_MINI_APP_ID}"
+else
+  flutter build ios --config-only --release
+fi
 
 echo "2/3 执行 Xcode Release 归档（含自动签名更新）..."
 rm -rf "$ARCHIVE_PATH" "$EXPORT_DIR"
