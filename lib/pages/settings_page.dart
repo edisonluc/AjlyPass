@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:ajly_pass/core/location_privacy.dart';
 import 'package:ajly_pass/core/logger.dart';
 import 'package:ajly_pass/core/theme.dart';
 import 'package:ajly_pass/core/utils.dart';
@@ -21,6 +22,26 @@ class _SettingsPageState extends State<SettingsPage> {
   late final TextEditingController _tokenCtrl;
   String _current = activeProfile;
   bool _syncing = false;
+  bool _savingPrivacy = false;
+
+  Future<void> _setPrivacy(bool value) async {
+    if (_savingPrivacy) return;
+    setState(() => _savingPrivacy = true);
+    try {
+      await LocationPrivacy.save(value);
+      HapticFeedback.selectionClick();
+    } catch (_) {
+      if (mounted) showNsToast(context, '设置没有保存，请再试一次');
+    } finally {
+      if (mounted) setState(() => _savingPrivacy = false);
+    }
+  }
+
+  String _profileLabel(String name) {
+    if (!LocationPrivacy.enabled) return name;
+    if (profiles.length < 2) return '我的家';
+    return '住处 ${profiles.keys.toList().indexOf(name) + 1}';
+  }
 
   @override
   void initState() {
@@ -63,7 +84,7 @@ class _SettingsPageState extends State<SettingsPage> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Text('移除当前房源配置', style: TextStyle(color: p.text, fontSize: 15)),
         content: Text(
-          '确定移除「$_current」已保存的本机配置吗？',
+          '确定移除「${_profileLabel(_current)}」已保存的本机配置吗？',
           style: TextStyle(color: p.sub, fontSize: 13),
         ),
         actions: [
@@ -145,7 +166,7 @@ class _SettingsPageState extends State<SettingsPage> {
       toastAfterSettings = summary;
       Navigator.pop(context);
     } catch (e) {
-      if (mounted) showNsToast(context, '$e');
+      if (mounted) showNsToast(context, '$e', privateText: '绑定未完成，请检查凭证后再试一次');
     } finally {
       if (mounted) setState(() => _syncing = false);
     }
@@ -172,7 +193,7 @@ class _SettingsPageState extends State<SettingsPage> {
       toastAfterSettings = summary;
       Navigator.pop(context);
     } catch (e) {
-      if (mounted) showNsToast(context, '$e');
+      if (mounted) showNsToast(context, '$e', privateText: '绑定未完成，请检查凭证后再试一次');
     } finally {
       if (mounted) setState(() => _syncing = false);
     }
@@ -191,8 +212,8 @@ class _SettingsPageState extends State<SettingsPage> {
       valueListenable: gThemeMode,
       builder: (context, mode, child) {
         final items = [
-          (ThemeMode.dark, '纯黑 OLED'),
-          (ThemeMode.light, '极简浅色'),
+          (ThemeMode.dark, '深色'),
+          (ThemeMode.light, '浅色'),
           (ThemeMode.system, '跟随系统'),
         ];
         return Container(
@@ -213,7 +234,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     saveThemePref(it.$1);
                   },
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 160),
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     decoration: BoxDecoration(
                       color: active ? p.segActive : Colors.transparent,
@@ -242,7 +265,6 @@ class _SettingsPageState extends State<SettingsPage> {
     required NsPalette p,
     required IconData icon,
     required String label,
-    String? trailingText,
     Color? tint,
     required VoidCallback onTap,
   }) {
@@ -265,14 +287,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
             ),
-            if (trailingText != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: Text(
-                  trailingText,
-                  style: TextStyle(color: p.sub, fontSize: 12),
-                ),
-              ),
             Icon(CupertinoIcons.chevron_right, size: 14, color: p.muted),
           ],
         ),
@@ -283,6 +297,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final p = NsPalette.of(context);
+    final hideLocation = LocationPrivacy.of(context);
     final curProf = profiles[_current] ?? const <String, String>{};
     final curTenant = curProf['tenant_id'] ?? '';
     final curCompany = curProf['company_id'] ?? '';
@@ -337,12 +352,39 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   _buildThemeSelector(p),
+                  const SizedBox(height: 10),
+                  NsCard(
+                    padding: EdgeInsets.zero,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: SwitchListTile.adaptive(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                        ),
+                        title: Text(
+                          '隐藏地点',
+                          style: TextStyle(
+                            color: p.text,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '把住址、房号和门禁名称换成通用称呼。',
+                          style: TextStyle(color: p.sub, fontSize: 13),
+                        ),
+                        value: hideLocation,
+                        activeTrackColor: p.blue,
+                        onChanged: _savingPrivacy ? null : _setPrivacy,
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 16),
 
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
                     child: Text(
-                      '快捷绑定 / 更新通行凭证',
+                      '绑定我的钥匙',
                       style: TextStyle(
                         color: p.sub,
                         fontSize: 12.5,
@@ -377,7 +419,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     size: 17,
                                   ),
                             label: Text(
-                              _syncing ? '正在同步房源与门锁...' : '从剪贴板粘贴并自动绑定',
+                              _syncing ? '正在绑定钥匙…' : '从剪贴板绑定钥匙',
                               style: const TextStyle(
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w600,
@@ -387,9 +429,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          '1. 复制您名下在租房源的通行授权凭证或 smartkey:// 绑定链接\n'
-                          '2. 点击上方按钮并在系统弹窗选择「允许粘贴」，自动同步房号与门锁标识\n'
-                          '3. 首次使用回家联动前，建议在房门旁点击一次「开锁」完成蓝牙配对',
+                          '先复制你名下住处的通行凭证或绑定链接，点上方按钮后选择「允许粘贴」。\n'
+                          '第一次用自动开门，请在房门旁点一次「开房门」，让钥匙认得你的门锁。',
                           style: TextStyle(
                             color: p.sub,
                             fontSize: 11.5,
@@ -456,6 +497,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     alignment: Alignment.centerRight,
                                     child: profiles.length > 1
                                         ? DropdownButton<String>(
+                                            isExpanded: true,
                                             value: _current.isEmpty
                                                 ? null
                                                 : _current,
@@ -471,7 +513,12 @@ class _SettingsPageState extends State<SettingsPage> {
                                                 .map(
                                                   (n) => DropdownMenuItem(
                                                     value: n,
-                                                    child: Text(n),
+                                                    child: Text(
+                                                      _profileLabel(n),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                    ),
                                                   ),
                                                 )
                                                 .toList(),
@@ -480,9 +527,11 @@ class _SettingsPageState extends State<SettingsPage> {
                                             },
                                           )
                                         : Text(
-                                            curAddr.isNotEmpty
-                                                ? curAddr
-                                                : _current,
+                                            hideLocation
+                                                ? _profileLabel(_current)
+                                                : (curAddr.isNotEmpty
+                                                      ? curAddr
+                                                      : _current),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
@@ -534,10 +583,14 @@ class _SettingsPageState extends State<SettingsPage> {
                                 ),
                                 const Spacer(),
                                 Text(
-                                  [
-                                    if (curTenant.isNotEmpty) '编号 $curTenant',
-                                    if (curCompany.isNotEmpty) '分区 $curCompany',
-                                  ].join(' · '),
+                                  hideLocation
+                                      ? '已隐藏'
+                                      : [
+                                          if (curTenant.isNotEmpty)
+                                            '编号 $curTenant',
+                                          if (curCompany.isNotEmpty)
+                                            '分区 $curCompany',
+                                        ].join(' · '),
                                   style: TextStyle(
                                     color: p.text,
                                     fontSize: 12.5,
@@ -579,7 +632,9 @@ class _SettingsPageState extends State<SettingsPage> {
                                     ),
                                   ),
                                 Text(
-                                  curMac.isNotEmpty
+                                  hideLocation
+                                      ? '已隐藏'
+                                      : curMac.isNotEmpty
                                       ? prettyMac(curMac)
                                       : '自动识别',
                                   style: TextStyle(
@@ -617,7 +672,8 @@ class _SettingsPageState extends State<SettingsPage> {
                       children: [
                         TextField(
                           controller: _tokenCtrl,
-                          maxLines: 3,
+                          obscureText: hideLocation,
+                          maxLines: hideLocation ? 1 : 3,
                           onTapOutside: (_) =>
                               FocusManager.instance.primaryFocus?.unfocus(),
                           style: TextStyle(
@@ -636,10 +692,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
-                              borderSide: BorderSide(
-                                color: p.blue,
-                                width: 1.2,
-                              ),
+                              borderSide: BorderSide(color: p.blue, width: 1.2),
                             ),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12,
@@ -705,7 +758,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
                     child: Text(
-                      '支持与隐私合规',
+                      '帮助与隐私',
                       style: TextStyle(
                         color: p.sub,
                         fontSize: 12.5,
@@ -731,7 +784,6 @@ class _SettingsPageState extends State<SettingsPage> {
                           p: p,
                           icon: CupertinoIcons.hand_raised,
                           label: '隐私政策',
-                          trailingText: '本地存储 · 零追踪',
                           onTap: () => pushLegal(context, LegalDocType.privacy),
                         ),
                         Divider(height: 1, thickness: 1, color: p.divider),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:ajly_pass/core/location_privacy.dart';
 import 'package:ajly_pass/core/theme.dart';
 import 'package:ajly_pass/pages/main_shell.dart';
 
@@ -18,6 +19,7 @@ class AjlyPassApp extends StatelessWidget {
             return lang == 'zh' ? '乐寓钥匙' : 'LeYu Key';
           },
           debugShowCheckedModeBanner: false,
+          builder: (_, child) => LocationPrivacy(child: child!),
           themeMode: mode,
           theme: ThemeData(
             useMaterial3: true,

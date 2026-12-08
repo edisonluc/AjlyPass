@@ -13,6 +13,11 @@ class SceneDelegate: FlutterSceneDelegate {
     }
   }
 
+  override func sceneDidEnterBackground(_ scene: UIScene) {
+    super.sceneDidEnterBackground(scene)
+    AutoUnlockManager.shared.didEnterBackground()
+  }
+
   override func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
     if let url = URLContexts.first?.url {
       AutoUnlockManager.shared.handleIncomingURL(url)

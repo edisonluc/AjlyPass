@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:ajly_pass/core/location_privacy.dart';
 import 'package:ajly_pass/core/constants.dart';
 import 'package:ajly_pass/core/logger.dart';
 import 'package:ajly_pass/core/theme.dart';
@@ -84,7 +85,7 @@ class _MeterPageState extends State<MeterPage> {
       setState(() {
         _loading = false;
         _syncing = false;
-        _error = '尚未绑定房源凭证，绑定后可实时查看水电读数与每日记录';
+        _error = '绑定住处后，就能在这里查看每天的水电用量';
         _meters = [];
       });
       return;
@@ -113,7 +114,7 @@ class _MeterPageState extends State<MeterPage> {
           _meters = all;
           _error = null;
         } else if (_meters.isEmpty) {
-          _error = '未查询到水电表数据';
+          _error = '暂时还没有水电读数';
         }
         _loading = false;
         _syncing = false;
@@ -150,11 +151,7 @@ class _MeterPageState extends State<MeterPage> {
 
   void _openRecords(_MeterEntry m) {
     HapticFeedback.selectionClick();
-    pushMeterRecords(
-      context,
-      isElectric: m.isElectric,
-      meterData: m.data,
-    );
+    pushMeterRecords(context, isElectric: m.isElectric, meterData: m.data);
   }
 
   Widget _buildMetricCard(NsPalette p, _MeterEntry m) {
@@ -203,7 +200,7 @@ class _MeterPageState extends State<MeterPage> {
                 ),
                 const SizedBox(width: 9),
                 Text(
-                  isElec ? '智能电表' : '智能水表',
+                  isElec ? '电表' : '水表',
                   style: TextStyle(
                     color: p.text,
                     fontSize: 15,
@@ -333,7 +330,9 @@ class _MeterPageState extends State<MeterPage> {
               children: [
                 Expanded(
                   child: Text(
-                    meterSn.isNotEmpty ? '编号 $meterSn' : '表计已绑定',
+                    !LocationPrivacy.of(context) && meterSn.isNotEmpty
+                        ? '编号 $meterSn'
+                        : '已绑定',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -402,7 +401,7 @@ class _MeterPageState extends State<MeterPage> {
                 Expanded(
                   child: Center(
                     child: Text(
-                      '智能表计监控',
+                      '家里的水电',
                       style: TextStyle(
                         color: p.sub,
                         fontSize: 13,
@@ -413,10 +412,7 @@ class _MeterPageState extends State<MeterPage> {
                 ),
                 NsCircleIconButton(
                   icon: _syncing
-                      ? CupertinoActivityIndicator(
-                          radius: 8,
-                          color: p.blueText,
-                        )
+                      ? CupertinoActivityIndicator(radius: 8, color: p.blueText)
                       : const Icon(CupertinoIcons.refresh, size: 16),
                   tooltip: '同步最新抄表',
                   onTap: (_loading || _syncing) ? null : () => _load(),
@@ -482,7 +478,10 @@ class _MeterPageState extends State<MeterPage> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          _error!,
+                          LocationPrivacy.of(context) &&
+                                  cfgVal('token').isNotEmpty
+                              ? '暂时没有可显示的水电数据'
+                              : _error!,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: p.sub,
@@ -518,7 +517,7 @@ class _MeterPageState extends State<MeterPage> {
                                     color: p.blueText,
                                   ),
                                   label: Text(
-                                    '重新同步表计',
+                                    '刷新读数',
                                     style: TextStyle(
                                       color: p.blueText,
                                       fontWeight: FontWeight.w600,
@@ -542,7 +541,7 @@ class _MeterPageState extends State<MeterPage> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(4, 2, 4, 7),
                           child: Text(
-                            '抄表同步状态',
+                            '抄表信息',
                             style: TextStyle(
                               color: p.sub,
                               fontSize: 12.5,
@@ -568,7 +567,7 @@ class _MeterPageState extends State<MeterPage> {
                                     ),
                                     const SizedBox(width: 10),
                                     Text(
-                                      '网关通讯',
+                                      '表具连接',
                                       style: TextStyle(
                                         color: p.sub,
                                         fontSize: 13,
@@ -576,7 +575,8 @@ class _MeterPageState extends State<MeterPage> {
                                       ),
                                     ),
                                     const Spacer(),
-                                    if (brandName.isNotEmpty) ...[
+                                    if (!LocationPrivacy.of(context) &&
+                                        brandName.isNotEmpty) ...[
                                       Text(
                                         '$brandName · ',
                                         style: TextStyle(
@@ -605,7 +605,11 @@ class _MeterPageState extends State<MeterPage> {
                                   ],
                                 ),
                               ),
-                              Divider(height: 1, thickness: 1, color: p.divider),
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: p.divider,
+                              ),
                               SizedBox(
                                 height: 46,
                                 child: Row(
@@ -617,7 +621,7 @@ class _MeterPageState extends State<MeterPage> {
                                     ),
                                     const SizedBox(width: 10),
                                     Text(
-                                      '最近网关抄表',
+                                      '上次抄表',
                                       style: TextStyle(
                                         color: p.sub,
                                         fontSize: 13,

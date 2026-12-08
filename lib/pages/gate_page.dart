@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatf
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:ajly_pass/core/location_privacy.dart';
 import 'package:ajly_pass/core/constants.dart';
 import 'package:ajly_pass/core/logger.dart';
 import 'package:ajly_pass/core/theme.dart';
@@ -68,6 +69,10 @@ class _GatePageState extends State<GatePage> {
 
   void _log(String s) => appLog(s);
 
+  String _gateAlias(Map<String, dynamic> door) => LocationPrivacy.gateAlias(
+    _doors.indexWhere((item) => item['id'] == door['id']),
+  );
+
   Future<void> _load({bool silent = false}) async {
     final seq = ++_loadSeq;
     if (cfgVal('token').isEmpty) {
@@ -76,7 +81,7 @@ class _GatePageState extends State<GatePage> {
         _loading = false;
         _syncing = false;
         _doors = [];
-        _error = '尚未绑定房源凭证，绑定后可查看与开启社区公区门禁';
+        _error = '绑定住处后，就能在这里打开社区门禁';
       });
       return;
     }
@@ -107,7 +112,11 @@ class _GatePageState extends State<GatePage> {
         if (_doors.isEmpty) {
           _error = '获取失败: ${d['msg'] ?? d['code']}';
         } else if (mounted) {
-          showNsToast(context, '刷新门禁失败: ${d['msg'] ?? d['code']}');
+          showNsToast(
+            context,
+            '刷新门禁失败: ${d['msg'] ?? d['code']}',
+            privateText: '门禁列表未能刷新',
+          );
         }
       }
     } catch (e) {
@@ -115,7 +124,7 @@ class _GatePageState extends State<GatePage> {
       if (_doors.isEmpty) {
         _error = '$e';
       } else {
-        showNsToast(context, '$e');
+        showNsToast(context, '$e', privateText: '操作未完成，请稍后再试');
       }
     } finally {
       if (seq == _loadSeq && mounted) {
@@ -140,21 +149,33 @@ class _GatePageState extends State<GatePage> {
       });
       if (r['code'] == 200) {
         _log('$name 远程开门成功');
-        if (mounted) showNsToast(context, '$name 已远程开启');
+        if (mounted) {
+          showNsToast(
+            context,
+            '$name 已远程开启',
+            privateText: '${_gateAlias(door)} 已远程开启',
+          );
+        }
         HapticFeedback.mediumImpact();
         if (AutoUnlockBridge.shouldLinkThisGate(idStr, '$name')) {
           AutoUnlockBridge.startReturningHome(
             fromFirstFloor: true,
-            reason: '开启联动门禁($name)',
+            reason: '开启归家门禁',
           );
         }
       } else {
         _log('$name 失败: code=${r['code']} msg=${r['msg']}');
-        if (mounted) showNsToast(context, '失败: ${r['msg'] ?? r['code']}');
+        if (mounted) {
+          showNsToast(
+            context,
+            '失败: ${r['msg'] ?? r['code']}',
+            privateText: '门禁未能开启，请再试一次',
+          );
+        }
       }
     } catch (e) {
       _log('$name 异常: $e');
-      if (mounted) showNsToast(context, '$e');
+      if (mounted) showNsToast(context, '$e', privateText: '操作未完成，请稍后再试');
     } finally {
       if (mounted) setState(() => _openingMode.remove(idStr));
     }
@@ -175,7 +196,7 @@ class _GatePageState extends State<GatePage> {
       await Future<void>.delayed(const Duration(milliseconds: 520));
       if (mounted) {
         HapticFeedback.mediumImpact();
-        showNsToast(context, '示例演示：$name 蓝牙已开启');
+        showNsToast(context, '示例演示：$name 蓝牙已开启', privateText: '示例门禁已开启');
         setState(() => _openingMode.remove(idStr));
       }
       return;
@@ -208,12 +229,18 @@ class _GatePageState extends State<GatePage> {
       );
       if (ok) {
         _log('$name 蓝牙开门成功');
-        if (mounted) showNsToast(context, '$name 已开启');
+        if (mounted) {
+          showNsToast(
+            context,
+            '$name 已开启',
+            privateText: '${_gateAlias(door)} 已开启',
+          );
+        }
         HapticFeedback.mediumImpact();
         if (AutoUnlockBridge.shouldLinkThisGate(idStr, '$name')) {
           AutoUnlockBridge.startReturningHome(
             fromFirstFloor: true,
-            reason: '蓝牙开启联动门禁($name)',
+            reason: '蓝牙开启归家门禁',
           );
         }
       } else {
@@ -222,7 +249,7 @@ class _GatePageState extends State<GatePage> {
       }
     } catch (e) {
       _log('$name 蓝牙开门异常: $e');
-      if (mounted) showNsToast(context, '$e');
+      if (mounted) showNsToast(context, '$e', privateText: '操作未完成，请稍后再试');
     } finally {
       link?.close();
       await AutoUnlockBridge.suspendManual(false);
@@ -231,7 +258,7 @@ class _GatePageState extends State<GatePage> {
   }
 
   Widget _buildSegBar(NsPalette p) {
-    const labels = ['全部门禁', '远程支持', '仅蓝牙'];
+    const labels = ['全部门禁', '可远程开门', '仅蓝牙'];
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
@@ -250,7 +277,9 @@ class _GatePageState extends State<GatePage> {
                 setState(() => _filterIdx = i);
               },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 160),
                 padding: const EdgeInsets.symmetric(vertical: 7),
                 decoration: BoxDecoration(
                   color: active ? p.segActive : Colors.transparent,
@@ -279,6 +308,7 @@ class _GatePageState extends State<GatePage> {
     Map<String, dynamic> auState,
   ) {
     final idStr = '${d['id']}';
+    final hideLocation = LocationPrivacy.of(context);
     final nameStr = (d['deviceName'] ?? '门禁').toString();
     final addrStr = (d['address'] ?? '').toString();
     final macStr = (d['deviceMac'] ?? '').toString();
@@ -306,7 +336,7 @@ class _GatePageState extends State<GatePage> {
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    nameStr,
+                    hideLocation ? _gateAlias(d) : nameStr,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -328,7 +358,7 @@ class _GatePageState extends State<GatePage> {
                       padding: const EdgeInsets.symmetric(vertical: 3),
                       child: isMainGate
                           ? NsBadge(
-                              text: '归家联动默认',
+                              text: '归家门禁',
                               fg: p.blueText,
                               bg: p.blueSoft,
                             )
@@ -343,7 +373,7 @@ class _GatePageState extends State<GatePage> {
                                 border: Border.all(color: p.border),
                               ),
                               child: Text(
-                                '设为默认',
+                                '设为归家门禁',
                                 style: TextStyle(
                                   color: p.sub,
                                   fontSize: 11,
@@ -358,9 +388,11 @@ class _GatePageState extends State<GatePage> {
             const SizedBox(height: 6),
             Text(
               [
-                if (addrStr.isNotEmpty) addrStr,
-                if (macStr.isNotEmpty) 'MAC ${prettyMac(macStr)}',
-                if (!remote) '仅蓝牙',
+                if (!hideLocation && addrStr.isNotEmpty) addrStr,
+                if (!remote && hasBle)
+                  '请到门前用蓝牙开门'
+                else if (hideLocation || addrStr.isEmpty)
+                  '社区门禁',
               ].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -391,7 +423,7 @@ class _GatePageState extends State<GatePage> {
                     child: _GateActionBtn(
                       p: p,
                       icon: CupertinoIcons.bluetooth,
-                      label: remote ? '蓝牙开门' : '蓝牙近场开门',
+                      label: remote ? '蓝牙开门' : '靠近开门',
                       primary: false,
                       busy: mode == 'ble',
                       onTap: busy ? null : () => _bleOpen(d),
@@ -427,7 +459,7 @@ class _GatePageState extends State<GatePage> {
                 Expanded(
                   child: Center(
                     child: Text(
-                      '社区公区门禁',
+                      '社区门禁',
                       style: TextStyle(
                         color: p.sub,
                         fontSize: 13,
@@ -438,10 +470,7 @@ class _GatePageState extends State<GatePage> {
                 ),
                 NsCircleIconButton(
                   icon: _syncing
-                      ? CupertinoActivityIndicator(
-                          radius: 8,
-                          color: p.blueText,
-                        )
+                      ? CupertinoActivityIndicator(radius: 8, color: p.blueText)
                       : const Icon(CupertinoIcons.refresh, size: 16),
                   tooltip: '刷新门禁',
                   onTap: (_loading || _syncing) ? null : () => _load(),
@@ -469,7 +498,7 @@ class _GatePageState extends State<GatePage> {
                 Text(
                   (_loading || _syncing)
                       ? '同步中...'
-                      : (_error != null ? '未同步' : '${_doors.length} 节点在线'),
+                      : (_error != null ? '未同步' : '共 ${_doors.length} 扇门'),
                   style: TextStyle(
                     color: (_loading || _syncing) ? p.blueText : p.sub,
                     fontSize: 12,
@@ -507,7 +536,10 @@ class _GatePageState extends State<GatePage> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          _error!,
+                          LocationPrivacy.of(context) &&
+                                  cfgVal('token').isNotEmpty
+                              ? '暂时无法读取门禁，请再试一次'
+                              : _error!,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: p.sub,
@@ -586,7 +618,7 @@ class _GatePageState extends State<GatePage> {
                                       const SizedBox(width: 9),
                                       Expanded(
                                         child: Text(
-                                          '开启默认门禁后自动启动归家待命',
+                                              '打开归家门禁后，自动等我到房门前',
                                           style: TextStyle(
                                             color: p.text,
                                             fontSize: 13,
@@ -597,8 +629,10 @@ class _GatePageState extends State<GatePage> {
                                       CupertinoSwitch(
                                         value: linkEn,
                                         activeTrackColor: p.blue,
-                                        onChanged: (v) => AutoUnlockBridge
-                                            .setLinkAppGateOpen(v),
+                                        onChanged: (v) =>
+                                            AutoUnlockBridge.setLinkAppGateOpen(
+                                              v,
+                                            ),
                                       ),
                                     ],
                                   ),
@@ -611,7 +645,7 @@ class _GatePageState extends State<GatePage> {
                                 ),
                                 child: Center(
                                   child: Text(
-                                    '当前筛选条件下暂无门禁设备',
+                                        '这里还没有这种门禁',
                                     style: TextStyle(
                                       color: p.sub,
                                       fontSize: 13,
@@ -658,7 +692,7 @@ class _GateActionBtn extends StatelessWidget {
       onTap: onTap,
       pressedScale: 0.96,
       child: Container(
-        height: 40,
+        constraints: const BoxConstraints(minHeight: 44),
         decoration: BoxDecoration(
           color: primary ? p.blueSoft : p.cardElev,
           borderRadius: BorderRadius.circular(11),
@@ -675,11 +709,7 @@ class _GateActionBtn extends StatelessWidget {
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    icon,
-                    size: 14,
-                    color: primary ? p.blueText : p.sub,
-                  ),
+                  Icon(icon, size: 14, color: primary ? p.blueText : p.sub),
                   const SizedBox(width: 6),
                   Text(
                     label,

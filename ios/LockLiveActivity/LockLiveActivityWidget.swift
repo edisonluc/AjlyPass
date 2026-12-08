@@ -13,257 +13,186 @@ struct LockLiveActivityBundle: WidgetBundle {
 }
 
 @available(iOS 16.2, *)
-struct HomeReturnLiveActivityWidget: Widget {
-  private let nsBlue = Color(red: 0.04, green: 0.52, blue: 1.0)
-  private let nsBlueText = Color(red: 0.22, green: 0.61, blue: 1.0)
-  private let nsGreen = Color(red: 0.19, green: 0.82, blue: 0.35)
-  private let nsAmber = Color(red: 1.0, green: 0.62, blue: 0.04)
-  private let nsSub = Color(red: 0.60, green: 0.60, blue: 0.63)
+private struct HomeReturnPresentation {
+  let context: ActivityViewContext<HomeReturnActivityAttributes>
 
-  private func accent(for phase: String) -> Color {
-    switch phase {
-    case "hotStandby", "unlocked":
-      return nsGreen
-    default:
-      return nsBlueText
-    }
+  var unlocked: Bool { context.state.phase == "unlocked" }
+  var waiting: Bool { !unlocked && !context.isStale }
+
+  var title: String {
+    if unlocked { return "房门已开" }
+    if !waiting { return "等待已结束" }
+    return context.state.phase == "hotStandby" ? "已找到房门" : "正在等你到家"
   }
 
-  private func iconName(for phase: String) -> String {
-    switch phase {
-    case "unlocked":
-      return "checkmark.circle.fill"
-    case "hotStandby":
-      return "lock.open.fill"
-    default:
-      return "key.radiowaves.forward.fill"
-    }
+  var symbol: String {
+    if unlocked { return "checkmark" }
+    if !waiting { return "moon.fill" }
+    return context.state.phase == "hotStandby" ? "door.left.hand.closed" : "house.fill"
   }
 
-  private func phaseTitle(for phase: String) -> String {
-    switch phase {
-    case "unlocked":
-      return "房门已解锁"
-    case "hotStandby":
-      return "近场热备就绪"
-    default:
-      return "归家感应中"
+  var tint: Color {
+    if unlocked || (waiting && context.state.phase == "hotStandby") {
+      return Color(red: 0.19, green: 0.82, blue: 0.35)
     }
+    return waiting ? Color(red: 0.22, green: 0.61, blue: 1.0) : .secondary
+  }
+
+  var detail: String {
+    if unlocked { return "欢迎回家" }
+    if !waiting { return "需要时可以手动开门" }
+    return context.state.subtitle
+  }
+
+  var interval: ClosedRange<Date> {
+    context.state.startDate...max(context.state.startDate, context.state.deadlineDate)
+  }
+
+  func timer(size: CGFloat) -> some View {
+    // SwiftUI's timer normally takes all the width offered by its container.
+    // Size it to the digits this session needs, including a possible tenth minute.
+    let sample = interval.upperBound.timeIntervalSince(interval.lowerBound) >= 600 ? "00:00" : "0:00"
+    return Text(verbatim: sample)
+      .hidden()
+      .overlay(alignment: .trailing) {
+        Text(timerInterval: interval, countsDown: true, showsHours: false)
+          .multilineTextAlignment(.trailing)
+          .accessibilityLabel("剩余等待时间")
+      }
+      .font(.system(size: size, weight: .semibold, design: .rounded).monospacedDigit())
+      .lineLimit(1)
+      .foregroundStyle(tint)
+  }
+
+  var statusIcon: some View {
+    Image(systemName: symbol)
+      .foregroundStyle(tint)
+      .accessibilityLabel(Text(title))
   }
 
   @ViewBuilder
-  private var stopActionView: some View {
-    let pill = HStack(spacing: 4) {
-      Image(systemName: "stop.fill")
-        .font(.system(size: 8.5, weight: .bold))
-      Text("结束待命")
-        .font(.system(size: 11.5, weight: .bold))
+  var compactRing: some View {
+    ProgressView(timerInterval: interval, countsDown: true) {
+      EmptyView()
+    } currentValueLabel: {
+      EmptyView()
     }
-    .foregroundStyle(nsAmber)
-    .padding(.horizontal, 10)
-    .padding(.vertical, 5)
-    .background(nsAmber.opacity(0.18), in: Capsule())
+    .progressViewStyle(.circular)
+    .tint(tint)
+    .frame(width: 15, height: 15)
+    .accessibilityLabel("归家等待剩余时间")
+    .accessibilityValue(Text(timerInterval: interval, countsDown: true, showsHours: false))
+  }
 
-    if #available(iOS 17.0, *) {
-      Button(intent: StopHomeReturnIntent()) {
-        pill
+  @ViewBuilder
+  var minimalIndicator: some View {
+    if waiting {
+      ProgressView(timerInterval: interval, countsDown: true) {
+        EmptyView()
+      } currentValueLabel: {
+        Image(systemName: symbol)
+          .font(.system(size: 9, weight: .semibold))
+          .foregroundStyle(tint)
       }
-      .buttonStyle(.plain)
+      .progressViewStyle(.circular)
+      .tint(tint)
+      .accessibilityLabel("归家等待剩余时间")
+      .accessibilityValue(Text(timerInterval: interval, countsDown: true, showsHours: false))
     } else {
-      Link(destination: URL(string: "smartkey://stop")!) {
-        pill
-      }
+      statusIcon.font(.caption.weight(.bold))
+    }
+  }
+}
+
+@available(iOS 16.2, *)
+struct HomeReturnLiveActivityWidget: Widget {
+  @ViewBuilder
+  private var stopAction: some View {
+    if #available(iOS 17.0, *) {
+      Button(intent: StopHomeReturnIntent()) { Text("结束等待") }
+        .buttonStyle(.bordered)
+    } else {
+      Link("结束等待", destination: URL(string: "smartkey://stop")!)
     }
   }
 
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: HomeReturnActivityAttributes.self) { context in
-      // 锁屏与通知横幅视图（隐私保护：隐去楼栋与门牌号）
-      let phase = context.state.phase
-      let tint = accent(for: phase)
+      let item = HomeReturnPresentation(context: context)
 
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: 8) {
         HStack {
-          HStack(spacing: 5) {
-            Image(systemName: "key.radiowaves.forward.fill")
-              .font(.system(size: 11, weight: .semibold))
-              .foregroundStyle(tint)
-            Text("乐寓钥匙 · 归家联动")
-              .font(.system(size: 11.5, weight: .semibold))
-              .foregroundStyle(Color.white.opacity(0.78))
-          }
+          Label("乐寓钥匙", systemImage: item.symbol)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(item.tint)
           Spacer()
-          if phase != "unlocked" {
-            stopActionView
+          if item.waiting {
+            stopAction.font(.subheadline)
           }
         }
-
-        HStack(alignment: .firstTextBaseline) {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(phaseTitle(for: phase))
-              .font(.system(size: 15, weight: .bold))
-              .foregroundStyle(.white)
-            Text(context.state.subtitle)
-              .font(.system(size: 11.5, weight: .medium))
-              .foregroundStyle(nsSub)
-              .lineLimit(1)
+        HStack {
+          VStack(alignment: .leading, spacing: 3) {
+            Text(item.title).font(.headline)
+            Text(item.detail).font(.subheadline).foregroundStyle(.secondary)
           }
           Spacer(minLength: 8)
-          if phase == "unlocked" {
-            Text("欢迎回家")
-              .font(.system(size: 16, weight: .bold))
-              .foregroundStyle(nsGreen)
-          } else {
-            Text(
-              timerInterval: context.state.startDate...context.state.deadlineDate,
-              countsDown: true
-            )
-            .monospacedDigit()
-            .font(.system(size: 24, weight: .bold, design: .rounded))
-            .foregroundStyle(tint)
-            .multilineTextAlignment(.trailing)
-            .frame(maxWidth: 78, alignment: .trailing)
-          }
-        }
-
-        if phase != "unlocked" {
-          ProgressView(
-            timerInterval: context.state.startDate...context.state.deadlineDate,
-            countsDown: true,
-            label: { EmptyView() },
-            currentValueLabel: { EmptyView() }
-          )
-          .tint(tint)
+          if item.waiting { item.timer(size: 24) }
         }
       }
-      .padding(14)
-      .activityBackgroundTint(Color(red: 0.09, green: 0.09, blue: 0.11).opacity(0.92))
+      .foregroundStyle(.white)
+      .padding()
+      .environment(\.colorScheme, .dark)
+      .activityBackgroundTint(Color(red: 0.09, green: 0.09, blue: 0.11))
       .activitySystemActionForegroundColor(.white)
       .widgetURL(URL(string: "smartkey://home"))
 
     } dynamicIsland: { context in
-      let phase = context.state.phase
-      let tint = accent(for: phase)
-
+      let item = HomeReturnPresentation(context: context)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          HStack(spacing: 8) {
-            ZStack {
-              Circle()
-                .fill(tint.opacity(0.20))
-                .frame(width: 32, height: 32)
-              Image(systemName: iconName(for: phase))
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(tint)
-            }
-            VStack(alignment: .leading, spacing: 1) {
-              Text(phaseTitle(for: phase))
-                .font(.system(size: 13.5, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-              Text(context.state.subtitle)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(nsSub)
-                .lineLimit(1)
-            }
-          }
-          .padding(.leading, 2)
+          Label(item.title, systemImage: item.symbol)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(item.tint)
         }
-
         DynamicIslandExpandedRegion(.trailing) {
-          if phase == "unlocked" {
-            Text("已开启")
-              .font(.system(size: 15, weight: .bold))
-              .foregroundStyle(nsGreen)
-              .padding(.trailing, 4)
-          } else {
-            Text(
-              timerInterval: context.state.startDate...context.state.deadlineDate,
-              countsDown: true
-            )
-            .monospacedDigit()
-            .font(.system(size: 22, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
-            .multilineTextAlignment(.trailing)
-            .frame(maxWidth: 74, alignment: .trailing)
-            .padding(.trailing, 2)
-          }
+          if item.waiting { item.timer(size: 18) }
         }
-
         DynamicIslandExpandedRegion(.bottom) {
-          VStack(spacing: 8) {
-            if phase != "unlocked" {
-              ProgressView(
-                timerInterval: context.state.startDate...context.state.deadlineDate,
-                countsDown: true,
-                label: { EmptyView() },
-                currentValueLabel: { EmptyView() }
-              )
-              .tint(tint)
-            }
-
-            HStack {
-              HStack(spacing: 5) {
-                Text("✓ 门禁已开")
-                  .foregroundStyle(nsGreen)
-                  .fontWeight(.semibold)
-                Text("›")
-                  .foregroundStyle(nsSub)
-                Text(phase == "hotStandby" ? "✓ 近场热备" : "● 近场感应")
-                  .foregroundStyle(phase == "hotStandby" ? nsGreen : nsBlueText)
-                  .fontWeight(.semibold)
-                Text("›")
-                  .foregroundStyle(nsSub)
-                Text(phase == "unlocked" ? "✓ 已解锁" : "走近解锁")
-                  .foregroundStyle(phase == "unlocked" ? nsGreen : nsSub)
-              }
-              .font(.system(size: 11))
-
-              Spacer()
-
-              if phase != "unlocked" {
-                stopActionView
-              }
-            }
+          HStack {
+            Text(item.detail)
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            if item.waiting { stopAction.font(.subheadline) }
           }
-          .padding(.top, 2)
         }
       } compactLeading: {
-        Image(systemName: iconName(for: phase))
+        item.statusIcon
           .font(.system(size: 13.5, weight: .semibold))
-          .foregroundStyle(tint)
           .padding(.leading, 2)
       } compactTrailing: {
-        if phase == "unlocked" {
+        if item.waiting {
+          HStack(spacing: 4) {
+            item.timer(size: 12.5)
+              .fixedSize()
+            item.compactRing
+          }
+          .padding(.trailing, 1)
+        } else if item.unlocked {
           Text("已开")
             .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(nsGreen)
+            .foregroundStyle(item.tint)
+            .padding(.trailing, 2)
         } else {
-          Text(
-            timerInterval: context.state.startDate...context.state.deadlineDate,
-            countsDown: true
-          )
-          .monospacedDigit()
-          .font(.system(size: 13, weight: .bold, design: .rounded))
-          .foregroundStyle(tint)
-          .multilineTextAlignment(.trailing)
-          .frame(maxWidth: 46)
+          Text("已结束")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.trailing, 2)
         }
       } minimal: {
-        ProgressView(
-          timerInterval: context.state.startDate...context.state.deadlineDate,
-          countsDown: true,
-          label: { EmptyView() },
-          currentValueLabel: {
-            Image(systemName: iconName(for: phase))
-              .font(.system(size: 10, weight: .semibold))
-              .foregroundStyle(tint)
-          }
-        )
-        .progressViewStyle(.circular)
-        .tint(tint)
+        item.minimalIndicator
       }
-      .keylineTint(tint)
+      .keylineTint(item.tint)
       .widgetURL(URL(string: "smartkey://home"))
     }
   }

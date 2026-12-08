@@ -24,6 +24,59 @@ struct GateConfig: Codable {
   let isSupportRemote: Bool
 }
 
+enum RoomProximityAction: Equatable {
+  case unlock, pauseForeground, awaitNextSample
+  case trackConnected(interval: TimeInterval)
+
+  static func next(rssi: Int?, threshold: Int, nearThreshold: Int, background: Bool, hotStandby: Bool) -> Self {
+    if let rssi, rssi >= threshold { return .unlock }
+    let near = rssi.map { $0 >= nearThreshold } ?? false
+    if background {
+      // Keep the active BLE connection in background/screen-off mode instead of
+      // disconnecting and re-queuing with CBConnectPeripheralOptionStartDelayKey,
+      // which iOS heavily throttles when the display is off.
+      return .trackConnected(interval: (near || rssi == nil) ? 0.25 : 0.45)
+    }
+    if near { return .trackConnected(interval: 0.20) }
+    if rssi == nil && hotStandby { return .awaitNextSample }
+    return .pauseForeground
+  }
+}
+
+/// Only enough information to resume the same, explicitly armed room before its deadline.
+struct RoomStandbyWindow: Codable {
+  let start: Date
+  let deadline: Date
+  private let tenant: String
+  private let company: String
+  private let lock: String
+
+  init?(start: Date, deadline: Date, profile: [String: String]) {
+    guard let lock = Self.lockIdentity(profile), let token = profile["token"],
+          !token.isEmpty, token != "DEMO_MODE_TOKEN", deadline > start else { return nil }
+    self.start = start
+    self.deadline = deadline
+    self.lock = lock
+    self.tenant = profile["tenant_id"] ?? ""
+    self.company = profile["company_id"] ?? ""
+  }
+
+  func canResume(profile: [String: String], now: Date) -> Bool {
+    start <= now && now < deadline && matchesRoom(in: profile)
+  }
+
+  func matchesRoom(in profile: [String: String]) -> Bool {
+    guard let current = RoomStandbyWindow(start: start, deadline: deadline, profile: profile) else { return false }
+    return lock == current.lock && tenant == current.tenant && company == current.company
+  }
+
+  private static func lockIdentity(_ profile: [String: String]) -> String? {
+    let mac = (profile["mac"] ?? "").uppercased().replacingOccurrences(of: ":", with: "")
+    if mac.count == 12 && mac.allSatisfy({ $0.isHexDigit }) { return mac }
+    return UUID(uuidString: profile["ios_id"] ?? "")?.uuidString
+  }
+}
+
 final class AutoUnlockManager: NSObject {
   static let shared = AutoUnlockManager()
 
@@ -62,6 +115,12 @@ final class AutoUnlockManager: NSObject {
   private var pipelineStartedAt: Date = .distantPast
   private var deadlineAt: Date = .distantPast
   private var manualSuspended = false
+  private let savedWindowKey = "hp_active_room_window"
+  private var needsStartupCleanup = true
+  private var unclaimedRestoredPeripherals: [CBPeripheral] = []
+  private var armedWindow: RoomStandbyWindow?
+  private var unlockAttemptID: UUID?
+  private var sentRoomPacket = false
 
   // 房门探测、预握手热备与开锁会话
   private var roomPeripheral: CBPeripheral?
@@ -69,8 +128,11 @@ final class AutoUnlockManager: NSObject {
   private var roomNotifyCh: CBCharacteristic?
   private var roomNotifyReadyAt: Date?
   private var roomServicesReady = false
+  private var roomServicesDiscovering = false
   private var isHotStandby = false
+  private var isLiveActivityNear = false
   private var hotStandbyStartedAt: Date = .distantPast
+  private var rssiRetryCount = 0
   private var roomHasWritten = false
   private var roomUsedPrefetch = false
   private var probeCount = 0
@@ -80,7 +142,8 @@ final class AutoUnlockManager: NSObject {
   private var prefetchedPackets: [[UInt8]]?
   private var prefetchedLockId: Any?
   private var prefetchedAt: Date = .distantPast
-  private var isFetchingPrefetch = false
+  private var commandRequestID: UUID?
+  private var commandRequest: URLSessionDataTask?
   private var pendingCommandWaiters: [([[UInt8]]?) -> Void] = []
 
   // 纯内存网络会话（规避锁屏文件保护与 SQLite URLCache 锁阻塞，兼容低电量/省流模式）
@@ -203,9 +266,6 @@ final class AutoUnlockManager: NSObject {
 
     _ = activeProfileDict()
     purgeLegacyState()
-    if state == .idle {
-      endAllLiveActivitiesImmediately()
-    }
     if cachedGates.isEmpty && !isDemoProfile() {
       fetchGatesFromServerIfNeeded(completion: nil)
     }
@@ -286,11 +346,18 @@ final class AutoUnlockManager: NSObject {
       if let m = args?["minutes"] as? Int {
         windowMinutes = m
         if state == .returningHome {
+          if let window = armedWindow, !window.canResume(profile: activeProfileDict(), now: Date()) {
+            hardSleep(reason: "归家待命已结束", notify: false)
+            result(statusPayload())
+            return
+          }
           pipelineStartedAt = Date()
           deadlineAt = pipelineStartedAt.addingTimeInterval(Double(windowMinutes) * 60.0)
+          armedWindow = RoomStandbyWindow(start: pipelineStartedAt, deadline: deadlineAt, profile: activeProfileDict())
+          saveActiveWindow()
           updateLiveActivity(
-            phase: isHotStandby ? "hotStandby" : "sensing",
-            subtitle: isHotStandby ? "近场热备就绪 · 走近即开" : "归家感应运行中 · 走近房门自动解锁"
+            phase: isLiveActivityNear ? "hotStandby" : "sensing",
+            subtitle: isLiveActivityNear ? "再走近一点，钥匙会尝试开门" : "走到房门前，钥匙会尝试开门"
           )
           pushStateToFlutter()
         }
@@ -347,11 +414,21 @@ final class AutoUnlockManager: NSObject {
       let s = args?["suspend"] as? Bool ?? false
       manualSuspended = s
       if s {
-        intentionalProbePause = true
-        cancelRoomBleOnly()
+        defaults.removeObject(forKey: savedWindowKey)
+        if state == .unlockingRoom {
+          hardSleep(reason: "已切换为手动开门", notify: false)
+        } else {
+          intentionalProbePause = true
+          cancelRoomBleOnly()
+        }
       } else if state == .returningHome && Date() < deadlineAt {
-        intentionalProbePause = false
-        fireSingleRoomProbe()
+        if let window = armedWindow, !window.canResume(profile: activeProfileDict(), now: Date()) {
+          hardSleep(reason: "房源已更换，本次归家待命已结束", notify: false)
+        } else {
+          saveActiveWindow()
+          intentionalProbePause = false
+          fireSingleRoomProbe()
+        }
       }
       result(true)
 
@@ -363,6 +440,10 @@ final class AutoUnlockManager: NSObject {
         defaults.set(active, forKey: "au_active_backup")
       }
       cachedActiveProfile = loadProfileFromDefaults()
+      if state != .idle, let window = armedWindow,
+         !window.canResume(profile: cachedActiveProfile, now: Date()) {
+        hardSleep(reason: "归家待命已结束", notify: false)
+      }
       if state == .returningHome && roomPeripheral == nil && !manualSuspended {
         fireSingleRoomProbe()
       }
@@ -398,6 +479,7 @@ final class AutoUnlockManager: NSObject {
       "state": state.rawValue,
       "remainingSec": remSec,
       "windowMinutes": windowMinutes,
+      "windowDurationSec": state == .idle ? 0 : max(0, Int(deadlineAt.timeIntervalSince(pipelineStartedAt).rounded())),
       "roomRssiThreshold": roomRssiThreshold,
       "lastRoomRssi": lastRoomRssi,
       "probeCount": probeCount,
@@ -506,7 +588,7 @@ final class AutoUnlockManager: NSObject {
       let body: [String: Any] = ["extCommunityId": extId, "devSn": gate.deviceSn]
       req.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
-      log("正在远程开启「\(gate.deviceName)」...")
+      log("正在远程开启归家门禁...")
       httpSession.dataTask(with: req) { [weak self] data, _, err in
         DispatchQueue.main.async {
           guard let self = self else { return }
@@ -515,11 +597,11 @@ final class AutoUnlockManager: NSObject {
              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
              (json["code"] as? Int) == 200 {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            self.log("「\(gate.deviceName)」远程开启成功，归家联动待命 \(mins) 分钟运行中")
+            self.log("归家门禁远程开启成功，归家联动待命 \(mins) 分钟运行中")
             completion(.success("门禁已开启 · 归家感应 \(mins) 分钟"))
             return
           }
-          self.log("远程接口超时，自动切换蓝牙直连开启「\(gate.deviceName)」...")
+          self.log("远程接口超时，自动切换蓝牙直连开启归家门禁...")
           self.fallbackBleOpenGate(gate: gate, mins: mins, completion: completion)
         }
       }.resume()
@@ -573,10 +655,9 @@ final class AutoUnlockManager: NSObject {
       gateBlePeripheral = nil
     }
     gateBleTarget = nil
-    if central != nil, central.state == .poweredOn, central.isScanning, directRoomCompletion == nil {
-      central.stopScan()
-      // 若此时归家待命尚未建立房门直连，恢复房门硬件监听
-      if state == .returningHome && roomPeripheral == nil && !manualSuspended && !isDemoProfile() {
+    if central != nil, central.state == .poweredOn, directRoomCompletion == nil {
+      if central.isScanning { central.stopScan() }
+      if state == .returningHome && roomPeripheral == nil {
         fireSingleRoomProbe()
       }
     }
@@ -584,6 +665,9 @@ final class AutoUnlockManager: NSObject {
 
   // MARK: - Core Pipeline 2: Bounded Home-Return Window + Hot-Standby Pre-Handshake + Hard Sleep
   func startReturningHomePipeline(minutes: Int, fromFirstFloor: Bool, reason: String) {
+    if directRoomCompletion != nil {
+      hardSleep(reason: "已切换为归家待命", notify: false)
+    }
     probeScheduleTimer?.invalidate()
     hotRssiPollTimer?.invalidate()
     singleProbeGuardTimer?.invalidate()
@@ -596,8 +680,13 @@ final class AutoUnlockManager: NSObject {
     pipelineStartedAt = Date()
     deadlineAt = pipelineStartedAt.addingTimeInterval(Double(safeMins) * 60.0)
     probeCount = 0
+    lastRoomRssi = -99
+    isLiveActivityNear = false
     cachedActiveProfile = loadProfileFromDefaults()
+    discardRoomCommands()
+    armedWindow = RoomStandbyWindow(start: pipelineStartedAt, deadline: deadlineAt, profile: activeProfileDict())
     state = .returningHome
+    saveActiveWindow()
 
     startOrUpdateLiveActivity(minutes: safeMins, fromGate: fromFirstFloor)
     renewBgTask()
@@ -607,7 +696,29 @@ final class AutoUnlockManager: NSObject {
       ensureRoomCommand(maxAge: 0, completion: nil)
     }
 
-    // 2. 每秒守卫时钟（挂载 .common 模式）：刷新 UI + 每 55s 滚动保鲜指令 + 硬熔断休眠
+    startWindowClock()
+
+    log("已启动 \(safeMins) 分钟归家感应待命（来源：\(reason)）")
+    if !isDemoProfile() {
+      fireSingleRoomProbe()
+    }
+  }
+
+  private var savedWindow: RoomStandbyWindow? {
+    guard let data = defaults.data(forKey: savedWindowKey) else { return nil }
+    return try? JSONDecoder().decode(RoomStandbyWindow.self, from: data)
+  }
+
+  private func saveActiveWindow() {
+    guard !manualSuspended, let window = armedWindow, let data = try? JSONEncoder().encode(window) else {
+      defaults.removeObject(forKey: savedWindowKey)
+      return
+    }
+    defaults.set(data, forKey: savedWindowKey)
+  }
+
+  private func startWindowClock() {
+    // This timer refreshes the foreground UI. BLE callbacks also enforce the deadline.
     uiTickTimer?.invalidate()
     let tick = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
       guard let self = self else { return }
@@ -618,7 +729,7 @@ final class AutoUnlockManager: NSObject {
       let rem = self.deadlineAt.timeIntervalSinceNow
       if rem <= 0 {
         if self.state == .unlockingRoom && rem > -6.0 { return }
-        self.hardSleep(reason: "待命时长（\(safeMins)分钟）已到，系统已自动进入彻底休眠", notify: true)
+        self.hardSleep(reason: "待命时长已到，系统已自动进入彻底休眠", notify: true)
         return
       }
       if !self.isDemoProfile() && self.state == .returningHome && Date().timeIntervalSince(self.prefetchedAt) > 55.0 {
@@ -628,12 +739,6 @@ final class AutoUnlockManager: NSObject {
     }
     RunLoop.main.add(tick, forMode: .common)
     uiTickTimer = tick
-
-    // 3. 零延迟立即向 CoreBluetooth 挂起门锁连接请求（锁屏下即使进程 2 秒后被挂起，bluetoothd 仍常驻硬件级唤醒！）
-    log("已启动 \(safeMins) 分钟归家感应待命（来源：\(reason)），蓝牙硬件唤醒已实时就绪")
-    if !isDemoProfile() {
-      fireSingleRoomProbe()
-    }
   }
 
   // MARK: - Live Activity (Dynamic Island + Lock Screen Countdown)
@@ -644,7 +749,7 @@ final class AutoUnlockManager: NSObject {
         log("系统实时活动未授权，跳过灵动岛倒计时")
         return
       }
-      let sub = fromGate ? "门禁已开启 · 走近房门自动解锁" : "近场感应运行中 · 走近房门自动解锁"
+      let sub = fromGate ? "从门禁走到房门前，钥匙会尝试开门" : "走到房门前，钥匙会尝试开门"
       let stateObj = HomeReturnActivityAttributes.ContentState(
         phase: "sensing",
         startDate: pipelineStartedAt,
@@ -702,7 +807,7 @@ final class AutoUnlockManager: NSObject {
         phase: "unlocked",
         startDate: now,
         deadlineDate: now,
-        subtitle: "欢迎回家 · 自动感应已休眠"
+        subtitle: "欢迎回家"
       )
       let content = ActivityContent(state: finalState, staleDate: nil)
       Task {
@@ -730,6 +835,10 @@ final class AutoUnlockManager: NSObject {
 
   /// 绝对硬休眠：销毁所有扫描、所有外设连接、所有后台任务与所有定时器，回归 0 耗电死寂态
   func hardSleep(reason: String, notify: Bool, endLiveActivityImmediately: Bool = true) {
+    let interrupted = directRoomCompletion
+    directRoomCompletion = nil
+    state = .idle
+    defaults.removeObject(forKey: savedWindowKey)
     uiTickTimer?.invalidate()
     uiTickTimer = nil
     probeScheduleTimer?.invalidate()
@@ -748,17 +857,11 @@ final class AutoUnlockManager: NSObject {
     cleanupGateBleOnly()
     intentionalProbePause = false
 
-    let waiters = pendingCommandWaiters
-    pendingCommandWaiters.removeAll()
-    for w in waiters { w(nil) }
-
-    prefetchedPackets = nil
-    prefetchedLockId = nil
-    prefetchedAt = .distantPast
-    isFetchingPrefetch = false
+    discardRoomCommands()
+    armedWindow = nil
+    isLiveActivityNear = false
     pipelineStartedAt = .distantPast
     deadlineAt = .distantPast
-    state = .idle
 
     if endLiveActivityImmediately {
       endAllLiveActivitiesImmediately()
@@ -766,55 +869,56 @@ final class AutoUnlockManager: NSObject {
 
     log(reason)
     if notify {
-      notifyUser(title: "🌙 归家待命已结束并休眠", body: "超过设定待命时长未检测到贴近房门，已停止所有后台蓝牙连接")
+      notifyUser(title: "这次等待已结束", body: "等待时间到了。还在路上的话，可以再次开始待命。")
+    }
+    endBgTask()
+    interrupted?(.failure(NSError(domain: "com.luchong.smartstaykey", code: -4,
+                                  userInfo: [NSLocalizedDescriptionKey: reason])))
+  }
+
+  /// A foreground timer may be the only pending probe when the screen locks.
+  func didEnterBackground() {
+    guard state == .returningHome, !manualSuspended, !isDemoProfile() else { return }
+    renewBgTask()
+    probeScheduleTimer?.invalidate()
+    probeScheduleTimer = nil
+    hotRssiPollTimer?.invalidate()
+    hotRssiPollTimer = nil
+    fireSingleRoomProbe()
+  }
+
+  private func handleBackgroundTaskExpiring() {
+    probeScheduleTimer?.invalidate()
+    probeScheduleTimer = nil
+    hotRssiPollTimer?.invalidate()
+    hotRssiPollTimer = nil
+    singleProbeGuardTimer?.invalidate()
+    singleProbeGuardTimer = nil
+
+    if state == .returningHome && Date() < deadlineAt && !manualSuspended && !isDemoProfile() {
+      if let p = roomPeripheral, p.state == .connected {
+        log("后台保活时间片到期，切换为硬件级蓝牙重连等待")
+        intentionalProbePause = false
+        cancelRoomBleOnly(clearPeripheralRef: false)
+      } else {
+        fireSingleRoomProbe()
+      }
+    } else if state != .idle && state != .unlockingRoom {
+      hardSleep(reason: "后台待命窗口已结束，自动恢复休眠", notify: false)
     }
     endBgTask()
   }
 
-  /// 当后台执行时间片即将到期（例如锁屏乘电梯途中），委托 CoreBluetooth 底层硬件挂起连接请求，出电梯收到门锁信号即刻硬件级唤醒 App
-  private func armHardwareBleWakeupIfNeeded() {
-    guard state == .returningHome, Date() < deadlineAt, !manualSuspended, !isDemoProfile() else { return }
-    guard central != nil, central.state == .poweredOn else { return }
-    intentionalProbePause = false
-    let prof = activeProfileDict()
-    if let iosId = prof["ios_id"],
-       let u = UUID(uuidString: iosId),
-       let p = central.retrievePeripherals(withIdentifiers: [u]).first {
-      roomPeripheral = p
-      p.delegate = self
-      if p.state != .connected && p.state != .connecting {
-        central.connect(p, options: nil)
-      }
-    } else if let connected = central.retrieveConnectedPeripherals(withServices: [roomServiceUUID]).first {
-      roomPeripheral = connected
-      connected.delegate = self
-      if connected.state != .connected && connected.state != .connecting {
-        central.connect(connected, options: nil)
-      }
-    } else if !central.isScanning {
-      central.scanForPeripherals(withServices: [roomServiceUUID], options: nil)
-    }
-  }
-
-  /// 无缝续期后台执行断言：每次蓝牙硬件唤醒时先申请新任务再释放旧任务，若锁屏被节流则立即挂起底层蓝牙唤醒连接
   private func renewBgTask() {
     let oldTask = bgTask
     let newTask = UIApplication.shared.beginBackgroundTask(withName: "HomeReturnPipeline") { [weak self] in
-      guard let self = self else { return }
-      if self.state == .returningHome && Date() < self.deadlineAt {
-        self.armHardwareBleWakeupIfNeeded()
-      } else if self.state != .idle && self.state != .unlockingRoom {
-        self.hardSleep(reason: "后台待命窗口已结束，自动恢复休眠", notify: false)
-      }
-      self.endBgTask()
+      self?.handleBackgroundTaskExpiring()
     }
     if newTask != .invalid {
       bgTask = newTask
       if oldTask != .invalid && oldTask != newTask {
         UIApplication.shared.endBackgroundTask(oldTask)
       }
-    } else if bgTask == .invalid {
-      armHardwareBleWakeupIfNeeded()
     }
   }
 
@@ -825,13 +929,12 @@ final class AutoUnlockManager: NSObject {
     }
   }
 
-  // MARK: - Two-Gear Proximity Engine (Foreground Pulse + Lock-Screen Zero-Gap Corridor Tracking)
+  // MARK: - Room proximity sampling
   private func scheduleNextRoomProbe(after delay: TimeInterval) {
     probeScheduleTimer?.invalidate()
     hotRssiPollTimer?.invalidate()
     guard state == .returningHome else { return }
-    // 关键保护：锁屏/后台模式下若剩余后台时间不足以支撑定时器等待，绝不空等冻结，立即挂起底层蓝牙连接！
-    if isAppInBackground && UIApplication.shared.backgroundTimeRemaining < delay + 3.0 {
+    if isAppInBackground {
       fireSingleRoomProbe()
       return
     }
@@ -843,7 +946,11 @@ final class AutoUnlockManager: NSObject {
   }
 
   private func fireSingleRoomProbe() {
-    guard state == .returningHome, !manualSuspended else { return }
+    guard state == .returningHome, !manualSuspended, !isDemoProfile() else { return }
+    guard Date() < deadlineAt, armedWindow?.matchesRoom(in: activeProfileDict()) == true else {
+      hardSleep(reason: "归家待命已结束", notify: false)
+      return
+    }
     intentionalProbePause = false
     guard central != nil, central.state == .poweredOn else {
       if !isAppInBackground {
@@ -851,87 +958,116 @@ final class AutoUnlockManager: NSObject {
       }
       return
     }
-    let prof = activeProfileDict()
-    if let iosId = prof["ios_id"],
-       let u = UUID(uuidString: iosId),
-       let p = central.retrievePeripherals(withIdentifiers: [u]).first {
+    let knownID = UUID(uuidString: activeProfileDict()["ios_id"] ?? "")
+    if let p = roomPeripheral ?? knownID.flatMap({ central.retrievePeripherals(withIdentifiers: [$0]).first }) {
       roomPeripheral = p
       p.delegate = self
-      if p.state == .connected {
-        p.readRSSI()
-      } else if p.state != .connecting {
+      switch p.state {
+      case .connected:
+        requestRoomRssi(on: p)
+      case .disconnected:
         central.connect(p, options: nil)
+      default:
+        break // Already pending, or waiting for didDisconnect before reconnecting.
       }
-    } else if let connected = central.retrieveConnectedPeripherals(withServices: [roomServiceUUID]).first {
-      roomPeripheral = connected
-      connected.delegate = self
-      if connected.state == .connected {
-        connected.readRSSI()
-      } else if connected.state != .connecting {
-        central.connect(connected, options: nil)
-      }
-    } else {
-      central.scanForPeripherals(
-        withServices: [roomServiceUUID],
-        options: [CBCentralManagerScanOptionAllowDuplicatesKey: !isAppInBackground]
-      )
+    } else if !central.isScanning {
+      let services = gateBleTarget == nil ? [roomServiceUUID] : [gateServiceUUID, roomServiceUUID]
+      central.scanForPeripherals(withServices: services, options: nil)
     }
   }
 
-  /// 近门预握手与锁屏走廊跟进：提前发现特征+订阅通知+高频测距（前台最长 12s，锁屏/后台延长至 25s 完整覆盖出电梯走到门口全程！）
-  private func enterHotStandbyIfNeeded(for peripheral: CBPeripheral, currentRssi: Int) {
+  private func discoverRoomServicesIfNeeded(_ peripheral: CBPeripheral) {
+    guard !roomServicesReady, !roomServicesDiscovering,
+          peripheral === roomPeripheral, peripheral.state == .connected else { return }
+    roomServicesDiscovering = true
+    peripheral.discoverServices([roomServiceUUID])
+  }
+
+  private func requestRoomRssi(on peripheral: CBPeripheral) {
+    guard state == .returningHome, peripheral === roomPeripheral, peripheral.state == .connected else { return }
+    singleProbeGuardTimer?.invalidate()
+    let gt = Timer(timeInterval: 3.0, repeats: false) { [weak self] _ in
+      guard let self = self, self.state == .returningHome,
+            let p = self.roomPeripheral, p.state == .connected else { return }
+      if self.rssiRetryCount == 0 {
+        self.rssiRetryCount = 1
+        self.requestRoomRssi(on: p)
+      } else if self.isAppInBackground {
+        self.log("后台测距响应超时，立即重挂蓝牙直连")
+        self.intentionalProbePause = false
+        self.cancelRoomBleOnly(clearPeripheralRef: false)
+      } else {
+        self.intentionalProbePause = true
+        self.cancelRoomBleOnly()
+        self.scheduleNextRoomProbe(after: 1.5)
+      }
+    }
+    RunLoop.main.add(gt, forMode: .common)
+    singleProbeGuardTimer = gt
+    peripheral.readRSSI()
+  }
+
+  private func continueConnectedTracking(
+    for peripheral: CBPeripheral,
+    interval: TimeInterval,
+    near: Bool,
+    currentRssi: Int?
+  ) {
+    let inBg = isAppInBackground
     if !isHotStandby {
       isHotStandby = true
       hotStandbyStartedAt = Date()
-      let inBg = isAppInBackground
-      log(inBg
-        ? "锁屏唤醒跟进中（\(currentRssi) dBm），保持蓝牙预握手持续测距..."
-        : "进入近场热备态（\(currentRssi) dBm），提前完成蓝牙特征订阅并以 0.25s 高频测距...")
-      if currentRssi >= min(hotStandbyEnterRssi, roomRssiThreshold - 8) {
-        updateLiveActivity(phase: "hotStandby", subtitle: "近场热备就绪 · 走近即开")
+      if let rssi = currentRssi {
+        log(inBg
+          ? "熄屏后台连上门锁（\(rssi) dBm），保持蓝牙直连与预握手持续测距"
+          : "靠近房门（\(rssi) dBm），开始持续测距")
       }
-      ensureRoomCommand(maxAge: 45.0, completion: nil)
-      if !roomServicesReady {
-        peripheral.discoverServices([roomServiceUUID])
-      }
-      hotRssiPollTimer?.invalidate()
-      let interval: TimeInterval = inBg ? 0.30 : 0.20
-      let poll = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-        guard let self = self else { return }
-        guard self.state == .returningHome,
-              self.isHotStandby,
-              let p = self.roomPeripheral,
-              p.state == .connected else {
-          self.hotRssiPollTimer?.invalidate()
-          return
-        }
-        let maxHold: TimeInterval = self.isAppInBackground ? 25.0 : 12.0
-        if Date().timeIntervalSince(self.hotStandbyStartedAt) > maxHold {
-          if self.isAppInBackground {
-            // 锁屏下若停留走廊超过 25s 未到门口，断开后由 didDisconnectPeripheral 零间隙同步重挂连接，永不断链
-            self.log("锁屏走廊跟进满 25 秒未达门前，无缝重置硬件唤醒监听")
-            self.intentionalProbePause = false
-            self.cancelRoomBleOnly(clearPeripheralRef: false)
-            if let rp = self.roomPeripheral, rp.state != .connecting && rp.state != .connected {
-              self.central.connect(rp, options: nil)
-            }
-          } else {
-            self.log("热备 12 秒未走到门前，短暂释放门锁 2 秒后继续待命")
-            self.intentionalProbePause = true
-            self.cancelRoomBleOnly()
-            self.updateLiveActivity(phase: "sensing", subtitle: "近场感应运行中 · 走近房门自动解锁")
-            self.scheduleNextRoomProbe(after: 2.0)
-          }
-          return
-        }
-        p.readRSSI()
-      }
-      RunLoop.main.add(poll, forMode: .common)
-      hotRssiPollTimer = poll
     }
+
+    if near != isLiveActivityNear {
+      isLiveActivityNear = near
+      updateLiveActivity(
+        phase: near ? "hotStandby" : "sensing",
+        subtitle: near ? "再走近一点，钥匙会尝试开门" : "走到房门前，钥匙会尝试开门"
+      )
+    }
+
+    discoverRoomServicesIfNeeded(peripheral)
+    if Date().timeIntervalSince(prefetchedAt) > 45.0 {
+      ensureRoomCommand(maxAge: 45.0, completion: nil)
+    }
+
+    let maxHold: TimeInterval = inBg ? 25.0 : 12.0
+    if Date().timeIntervalSince(hotStandbyStartedAt) > maxHold {
+      if inBg {
+        log("后台连续测距满 \(Int(maxHold)) 秒未达门前，无缝重挂蓝牙监听")
+        intentionalProbePause = false
+        cancelRoomBleOnly(clearPeripheralRef: false)
+      } else {
+        intentionalProbePause = true
+        isLiveActivityNear = false
+        cancelRoomBleOnly()
+        updateLiveActivity(phase: "sensing", subtitle: "走到房门前，钥匙会尝试开门")
+        scheduleNextRoomProbe(after: 2.0)
+      }
+      return
+    }
+
+    let effectiveInterval = (inBg && bgTask == .invalid) ? min(interval, 0.20) : interval
+    hotRssiPollTimer?.invalidate()
+    let poll = Timer(timeInterval: effectiveInterval, repeats: false) { [weak self] _ in
+      guard let self, self.state == .returningHome, self.isHotStandby,
+            let p = self.roomPeripheral, p.state == .connected else { return }
+      self.requestRoomRssi(on: p)
+    }
+    RunLoop.main.add(poll, forMode: .common)
+    hotRssiPollTimer = poll
   }
 
   private func cancelRoomBleOnly(clearPeripheralRef: Bool = true) {
+    unlockAttemptID = nil
+    sentRoomPacket = false
+    rssiRetryCount = 0
     singleProbeGuardTimer?.invalidate()
     singleProbeGuardTimer = nil
     hotRssiPollTimer?.invalidate()
@@ -952,6 +1088,7 @@ final class AutoUnlockManager: NSObject {
     roomNotifyCh = nil
     roomNotifyReadyAt = nil
     roomServicesReady = false
+    roomServicesDiscovering = false
     roomHasWritten = false
   }
 
@@ -970,7 +1107,9 @@ final class AutoUnlockManager: NSObject {
         return
       }
       self.renewBgTask()
+      self.armedWindow = nil
       self.directRoomCompletion = completion
+      self.defaults.removeObject(forKey: self.savedWindowKey)
       self.state = .unlockingRoom
       self.ensureRoomCommand(maxAge: 0, completion: nil)
 
@@ -1003,28 +1142,24 @@ final class AutoUnlockManager: NSObject {
     probeScheduleTimer?.invalidate()
     hotRssiPollTimer?.invalidate()
     isHotStandby = false
+    let attempt = UUID()
+    unlockAttemptID = attempt
+    sentRoomPacket = false
+    defaults.removeObject(forKey: savedWindowKey)
     state = .unlockingRoom
     roomHasWritten = false
     roomUsedPrefetch = false
 
     unlockSessionTimer?.invalidate()
     let ut = Timer(timeInterval: 8.5, repeats: false) { [weak self] _ in
-      guard let self = self, self.state == .unlockingRoom else { return }
+      guard let self = self, self.state == .unlockingRoom, self.unlockAttemptID == attempt else { return }
       if let cb = self.directRoomCompletion {
         self.directRoomCompletion = nil
         self.hardSleep(reason: "直开房门响应超时，已休眠", notify: false)
         cb(.failure(NSError(domain: "com.luchong.smartstaykey", code: -4, userInfo: [NSLocalizedDescriptionKey: "门锁未确认，请再按一次"])))
       } else if Date() < self.deadlineAt {
         self.log("门前写指令未确认，0.8 秒后快速重试...")
-        self.intentionalProbePause = !self.isAppInBackground
-        self.cancelRoomBleOnly()
-        self.prefetchedPackets = nil
-        self.state = .returningHome
-        if self.isAppInBackground {
-          self.fireSingleRoomProbe()
-        } else {
-          self.scheduleNextRoomProbe(after: 0.8)
-        }
+        self.resumeRoomStandby(retryAfter: 0.8)
       } else {
         self.hardSleep(reason: "开锁超时且待命窗口结束，已休眠", notify: true)
       }
@@ -1032,9 +1167,7 @@ final class AutoUnlockManager: NSObject {
     RunLoop.main.add(ut, forMode: .common)
     unlockSessionTimer = ut
 
-    if !roomServicesReady {
-      peripheral.discoverServices([roomServiceUUID])
-    }
+    discoverRoomServicesIfNeeded(peripheral)
 
     // 单飞取包：若内存已有 80s 内新鲜包则 0ms 直发；若在途请求则挂载回调，绝不双发互踢！
     if let pkts = prefetchedPackets, !pkts.isEmpty, Date().timeIntervalSince(prefetchedAt) <= 80.0 {
@@ -1043,7 +1176,7 @@ final class AutoUnlockManager: NSObject {
       }
     } else {
       ensureRoomCommand(maxAge: 0) { [weak self] pkts in
-        guard let self = self, self.state == .unlockingRoom, !self.roomHasWritten else { return }
+        guard let self = self, self.canWriteRoom(attempt, on: peripheral), !self.roomHasWritten else { return }
         if let pkts = pkts, !pkts.isEmpty {
           self.tryWriteRoomPackets(packets: pkts, isFromPrefetch: false)
         } else if let fallback = self.prefetchedPackets, !fallback.isEmpty {
@@ -1054,49 +1187,77 @@ final class AutoUnlockManager: NSObject {
     }
   }
 
+  private func resumeRoomStandby(retryAfter delay: TimeInterval) {
+    unlockSessionTimer?.invalidate()
+    intentionalProbePause = !isAppInBackground
+    cancelRoomBleOnly(clearPeripheralRef: !isAppInBackground)
+    prefetchedPackets = nil
+    state = .returningHome
+    saveActiveWindow()
+    scheduleNextRoomProbe(after: delay)
+  }
+
+  private func canWriteRoom(_ attempt: UUID, on peripheral: CBPeripheral) -> Bool {
+    guard state == .unlockingRoom, unlockAttemptID == attempt,
+          roomPeripheral === peripheral, peripheral.state == .connected else { return false }
+    if directRoomCompletion == nil &&
+        (Date() >= deadlineAt.addingTimeInterval(6) || armedWindow?.matchesRoom(in: activeProfileDict()) != true) {
+      hardSleep(reason: "归家待命已结束", notify: false)
+      return false
+    }
+    return true
+  }
+
   private func tryWriteRoomPackets(packets: [[UInt8]], isFromPrefetch: Bool) {
-    guard state == .unlockingRoom, !roomHasWritten, roomServicesReady,
-          let p = roomPeripheral, p.state == .connected,
-          let wCh = roomWriteCh else { return }
+    guard !roomHasWritten, roomServicesReady, let attempt = unlockAttemptID,
+          let p = roomPeripheral, let wCh = roomWriteCh, canWriteRoom(attempt, on: p) else { return }
 
     renewBgTask()
     roomHasWritten = true
     roomUsedPrefetch = isFromPrefetch
 
-    // 核心提速：若预握手阶段早已完成 Notify 订阅满 0.40s，此处无需任何前置等待（0.01s 直发）！
+    // 核心提速：若预握手阶段早已完成 Notify 订阅满 0.40s，直接同步发首包，零等待触发！
     let elapsedNotify = roomNotifyReadyAt.map { Date().timeIntervalSince($0) } ?? 0
-    let settleDelay = max(0.01, 0.40 - elapsedNotify)
+    let settleDelay = max(0.0, 0.40 - elapsedNotify)
 
-    DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay) { [weak self] in
-      guard let self = self, self.state == .unlockingRoom, p.state == .connected else { return }
+    let sendAllPackets = { [weak self] in
+      guard let self = self, self.canWriteRoom(attempt, on: p) else { return }
       let writeType: CBCharacteristicWriteType = wCh.properties.contains(.write) ? .withResponse : .withoutResponse
       for (idx, pkt) in packets.enumerated() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Double(idx) * 0.18) { [weak self] in
-          guard let self = self, self.state == .unlockingRoom, p.state == .connected else { return }
+        let sendOne = { [weak self] in
+          guard let self = self, self.canWriteRoom(attempt, on: p) else { return }
+          self.sentRoomPacket = true
           p.writeValue(Data(pkt), for: wCh, type: writeType)
           self.log("极速下发开锁包 \(idx + 1)/\(packets.count)")
+        }
+        if idx == 0 {
+          sendOne()
+        } else {
+          DispatchQueue.main.asyncAfter(deadline: .now() + Double(idx) * 0.18, execute: sendOne)
         }
       }
 
       // 2.2 秒快速兜底检测：若预取包未触发 EE08，立即强制拉取全新实时指令补发
       if isFromPrefetch {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
-          guard let self = self, self.state == .unlockingRoom, self.roomUsedPrefetch else { return }
+          guard let self = self, self.canWriteRoom(attempt, on: p), self.roomUsedPrefetch else { return }
           self.log("预取包未响应，立即拉取实时新指令补发...")
           self.prefetchedPackets = nil
           self.prefetchedAt = .distantPast
           self.roomHasWritten = false
           self.roomUsedPrefetch = false
-          if let nCh = self.roomNotifyCh {
-            p.setNotifyValue(true, for: nCh)
-            self.roomNotifyReadyAt = Date()
-          }
           self.ensureRoomCommand(maxAge: 0) { [weak self] fresh in
-            guard let self = self, let fresh = fresh, !fresh.isEmpty else { return }
+            guard let self = self, self.canWriteRoom(attempt, on: p), let fresh = fresh, !fresh.isEmpty else { return }
             self.tryWriteRoomPackets(packets: fresh, isFromPrefetch: false)
           }
         }
       }
+    }
+
+    if settleDelay <= 0.005 {
+      sendAllPackets()
+    } else {
+      DispatchQueue.main.asyncAfter(deadline: .now() + settleDelay, execute: sendAllPackets)
     }
   }
 
@@ -1116,8 +1277,8 @@ final class AutoUnlockManager: NSObject {
     } else {
       finishLiveActivityOnUnlock()
       notifyUser(
-        title: "🚪 房门已自动解锁",
-        body: "欢迎回家（门前信号 \(rssiSnap) dBm）· 自动感应已彻底休眠"
+        title: "房门已开，欢迎回家",
+        body: "这次归家待命已结束。"
       )
       hardSleep(
         reason: "已进家门，所有蓝牙与后台检测已彻底休眠",
@@ -1169,6 +1330,18 @@ final class AutoUnlockManager: NSObject {
   }
 
   /// 单飞获取/保鲜房门一次性指令包：杜绝并发请求导致旧包被服务端作废
+  private func discardRoomCommands() {
+    commandRequestID = nil
+    commandRequest?.cancel()
+    commandRequest = nil
+    prefetchedPackets = nil
+    prefetchedLockId = nil
+    prefetchedAt = .distantPast
+    let waiters = pendingCommandWaiters
+    pendingCommandWaiters.removeAll()
+    for waiter in waiters { waiter(nil) }
+  }
+
   private func ensureRoomCommand(maxAge: TimeInterval, completion: (([[UInt8]]?) -> Void)?) {
     if maxAge > 0,
        let pkts = prefetchedPackets,
@@ -1180,7 +1353,7 @@ final class AutoUnlockManager: NSObject {
     if let completion = completion {
       pendingCommandWaiters.append(completion)
     }
-    if isFetchingPrefetch { return }
+    if commandRequestID != nil { return }
 
     let prof = activeProfileDict()
     guard !(prof["token"] ?? "").isEmpty,
@@ -1191,16 +1364,18 @@ final class AutoUnlockManager: NSObject {
       return
     }
 
-    isFetchingPrefetch = true
+    let requestID = UUID()
+    commandRequestID = requestID
     var req = URLRequest(url: url, timeoutInterval: 4.8)
     req.httpMethod = "POST"
     req.allHTTPHeaderFields = apiHeaders(from: prof)
     req.httpBody = Data("{}".utf8)
 
-    httpSession.dataTask(with: req) { [weak self] data, resp, _ in
+    commandRequest = httpSession.dataTask(with: req) { [weak self] data, resp, _ in
       DispatchQueue.main.async {
-        guard let self = self else { return }
-        self.isFetchingPrefetch = false
+        guard let self = self, self.commandRequestID == requestID else { return }
+        self.commandRequestID = nil
+        self.commandRequest = nil
         let waiters = self.pendingCommandWaiters
         self.pendingCommandWaiters.removeAll()
 
@@ -1216,7 +1391,7 @@ final class AutoUnlockManager: NSObject {
           let code = json["code"] as? Int ?? 0
           if httpCode == 401 || code == 401 || code == 402 {
             for w in waiters { w(nil) }
-            self.notifyUser(title: "⚠️ 通行授权凭证已过期", body: "凭证已失效，请打开乐寓钥匙更新绑定")
+            self.notifyUser(title: "通行凭证已过期", body: "凭证已失效，请打开乐寓钥匙更新绑定")
             self.hardSleep(reason: "通行凭证已过期，已中止待命并休眠", notify: false)
             return
           }
@@ -1239,7 +1414,8 @@ final class AutoUnlockManager: NSObject {
           self.tryWriteRoomPackets(packets: pkts, isFromPrefetch: false)
         }
       }
-    }.resume()
+    }
+    commandRequest?.resume()
   }
 
   private func reportRoomUnlockRecord(lockId: Any?) {
@@ -1453,17 +1629,44 @@ final class AutoUnlockManager: NSObject {
 // MARK: - CBCentralManagerDelegate & CBPeripheralDelegate
 extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
   func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
-    if state == .idle,
-       let peripherals = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] {
-      for p in peripherals where p.state == .connected || p.state == .connecting {
-        central.cancelPeripheralConnection(p)
-      }
+    let peripherals = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
+    unclaimedRestoredPeripherals = peripherals
+    let profile = activeProfileDict()
+    guard state == .idle, let window = savedWindow,
+          window.canResume(profile: profile, now: Date()) else { return }
+
+    if let id = UUID(uuidString: profile["ios_id"] ?? ""),
+       let room = peripherals.first(where: { $0.identifier == id }) {
+      roomPeripheral = room
+      room.delegate = self
+      unclaimedRestoredPeripherals.removeAll { $0.identifier == id }
     }
+    armedWindow = window
+    pipelineStartedAt = window.start
+    deadlineAt = window.deadline
+    state = .returningHome
+    startWindowClock()
+    log("已恢复本次归家待命，将继续等待房门")
   }
 
   func centralManagerDidUpdateState(_ central: CBCentralManager) {
-    if central.state == .poweredOn && state == .returningHome {
+    if needsStartupCleanup {
+      // Core Bluetooth delivers willRestoreState before its first state update.
+      needsStartupCleanup = false
+      if state == .idle {
+        defaults.removeObject(forKey: savedWindowKey)
+        endAllLiveActivitiesImmediately()
+      }
+    }
+    guard central.state == .poweredOn else { return }
+    for p in unclaimedRestoredPeripherals where p.state == .connected || p.state == .connecting {
+      central.cancelPeripheralConnection(p)
+    }
+    unclaimedRestoredPeripherals.removeAll()
+    if state == .returningHome {
       fireSingleRoomProbe()
+    } else if state == .idle && central.isScanning {
+      central.stopScan()
     }
   }
 
@@ -1492,20 +1695,15 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       renewBgTask()
       let prof = activeProfileDict()
       let matchedMac = Self.advContainsMac(advertisementData, macHex: prof["mac"] ?? "")
-      // 锁屏兜底：若尚未缓存 ios_id 且系统在锁屏后台剥离了 Scan Response 的 ManufacturerData，门前近距命中专属服务 UUID 时允许连接尝试
-      let strippedBgFallback = isAppInBackground
-        && (prof["ios_id"] ?? "").isEmpty
-        && advertisementData[CBAdvertisementDataManufacturerDataKey] == nil
-        && RSSI.intValue < 0
-        && RSSI.intValue >= max(-70, roomRssiThreshold - 4)
-
-      if matchedMac || strippedBgFallback {
+      let knownID = UUID(uuidString: prof["ios_id"] ?? "")
+      if !manualSuspended, roomPeripheral == nil || roomPeripheral === peripheral,
+         matchedMac || knownID == peripheral.identifier {
         if matchedMac {
           saveRoomIosId(peripheral.identifier.uuidString)
         }
         roomPeripheral = peripheral
         peripheral.delegate = self
-        central.stopScan()
+        if gateBleTarget == nil { central.stopScan() }
         central.connect(peripheral, options: nil)
       }
     }
@@ -1532,37 +1730,18 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       return
     }
 
+    // 无论前台还是熄屏后台：连上门锁第一时间续期后台保活、预发现特征并预刷新指令，绝不中途断连！
     renewBgTask()
+    discoverRoomServicesIfNeeded(peripheral)
     ensureRoomCommand(maxAge: 45.0, completion: nil)
-
-    // 关键优化：一连上立即并行发起 GATT 服务与特征预发现，不等 -78 dBm 再握手，门前发包延迟降至 0ms！
-    if !roomServicesReady {
-      peripheral.discoverServices([roomServiceUUID])
-    }
-
-    singleProbeGuardTimer?.invalidate()
-    let gt = Timer(timeInterval: 4.5, repeats: false) { [weak self] _ in
-      guard let self = self, self.state == .returningHome, !self.isHotStandby else { return }
-      if self.isAppInBackground {
-        self.intentionalProbePause = false
-        self.cancelRoomBleOnly(clearPeripheralRef: false)
-        if let rp = self.roomPeripheral {
-          self.central.connect(rp, options: nil)
-        }
-      } else {
-        self.intentionalProbePause = true
-        self.cancelRoomBleOnly()
-        self.scheduleNextRoomProbe(after: 1.5)
-      }
-    }
-    RunLoop.main.add(gt, forMode: .common)
-    singleProbeGuardTimer = gt
-    peripheral.readRSSI()
+    rssiRetryCount = 0
+    requestRoomRssi(on: peripheral)
   }
 
   func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-    if state == .returningHome && peripheral.identifier == roomPeripheral?.identifier && Date() < deadlineAt && !manualSuspended {
+    if state == .returningHome && peripheral.identifier == roomPeripheral?.identifier && !manualSuspended {
       isHotStandby = false
+      roomServicesDiscovering = false
       if isAppInBackground {
         fireSingleRoomProbe()
       } else {
@@ -1572,16 +1751,36 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
   }
 
   func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-    guard peripheral.identifier == roomPeripheral?.identifier else { return }
+    guard peripheral === roomPeripheral else { return }
+    if state == .unlockingRoom {
+      let message = sentRoomPacket ? "连接已断开，请确认房门是否已开" : "房门连接已断开"
+      if let completion = directRoomCompletion {
+        directRoomCompletion = nil
+        hardSleep(reason: message, notify: false)
+        completion(.failure(NSError(domain: "com.luchong.smartstaykey", code: -4,
+                                    userInfo: [NSLocalizedDescriptionKey: message])))
+      } else if !sentRoomPacket && Date() < deadlineAt && !manualSuspended {
+        resumeRoomStandby(retryAfter: 0.8)
+      } else {
+        let needsConfirmation = sentRoomPacket
+        hardSleep(reason: message, notify: false)
+        if needsConfirmation { notifyUser(title: "请确认房门状态", body: message) }
+      }
+      return
+    }
     roomServicesReady = false
+    roomServicesDiscovering = false
     roomWriteCh = nil
     roomNotifyCh = nil
     roomNotifyReadyAt = nil
+    rssiRetryCount = 0
+    singleProbeGuardTimer?.invalidate()
+    singleProbeGuardTimer = nil
     hotRssiPollTimer?.invalidate()
+    hotRssiPollTimer = nil
     isHotStandby = false
 
-    // 核心修复：只要仍处于归家待命窗口且非前台主动间歇休眠，无论此前是否热备态，一律立即重挂连接（锁屏下零间隙同步重挂，杜绝 Timer 冻结断链！）
-    if state == .returningHome && Date() < deadlineAt && !manualSuspended && !intentionalProbePause {
+    if state == .returningHome && !manualSuspended && !intentionalProbePause {
       if isAppInBackground {
         fireSingleRoomProbe()
       } else {
@@ -1591,50 +1790,51 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
   }
 
   func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
-    guard peripheral.identifier == roomPeripheral?.identifier, state == .returningHome else { return }
+    guard peripheral === roomPeripheral, peripheral.state == .connected,
+          state == .returningHome else { return }
     singleProbeGuardTimer?.invalidate()
     singleProbeGuardTimer = nil
+    rssiRetryCount = 0
+
+    guard !manualSuspended else { return }
+    guard Date() < deadlineAt, armedWindow?.matchesRoom(in: activeProfileDict()) == true else {
+      hardSleep(reason: "归家待命已结束", notify: false)
+      return
+    }
 
     let val = RSSI.intValue
-    guard error == nil, val < 0, val > -120 else {
-      if !isHotStandby {
-        if isAppInBackground {
-          peripheral.readRSSI()
-        } else {
-          intentionalProbePause = true
-          cancelRoomBleOnly()
-          scheduleNextRoomProbe(after: 1.5)
-        }
-      }
-      return
+    let rssi = error == nil && (-119 ..< 0).contains(val) ? val : nil
+    let nearThreshold = min(hotStandbyEnterRssi, roomRssiThreshold - 8)
+    let near = rssi.map { $0 >= nearThreshold } ?? isLiveActivityNear
+    if let rssi {
+      probeCount += 1
+      lastRoomRssi = rssi
+      pushStateToFlutter()
     }
-
-    probeCount += 1
-    lastRoomRssi = val
-    pushStateToFlutter()
-
-    // 1. 已达门前提前量阈值（默认 -66 dBm ≈ 1.5m）：因连接即已完成预握手，当场零等待发包秒开！
-    if val >= roomRssiThreshold {
-      log("距离达标（RSSI \(val) dBm ≥ \(roomRssiThreshold) dBm），零等待立即发包开锁！")
+    switch RoomProximityAction.next(
+      rssi: rssi, threshold: roomRssiThreshold, nearThreshold: nearThreshold,
+      background: isAppInBackground, hotStandby: isHotStandby
+    ) {
+    case .unlock:
+      log("已达到门前信号强度（\(val) dBm），准备开门")
       executeInstantRoomUnlock(peripheral)
-      return
+    case .trackConnected(let interval):
+      continueConnectedTracking(for: peripheral, interval: interval, near: near, currentRssi: rssi)
+    case .pauseForeground:
+      intentionalProbePause = true
+      isLiveActivityNear = false
+      cancelRoomBleOnly()
+      scheduleNextRoomProbe(after: 1.5)
+    case .awaitNextSample:
+      continueConnectedTracking(for: peripheral, interval: 0.20, near: isLiveActivityNear, currentRssi: nil)
     }
-
-    // 2. 锁屏/后台状态（刚出电梯走入蓝牙覆盖范围）或已进入近门 4.5m 内：保持连接高频测距跟进，绝不在锁屏后台断连等冻结 Timer！
-    if isAppInBackground || val >= min(hotStandbyEnterRssi, roomRssiThreshold - 8) {
-      enterHotStandbyIfNeeded(for: peripheral, currentRssi: val)
-      return
-    }
-
-    // 3. 仅当前台亮屏且仍在较远处（< -78 dBm）时：快测快放，1.5 秒后再探测
-    log("远距脉冲 #\(probeCount)：\(val) dBm，释放门锁 1.5 秒后再测")
-    intentionalProbePause = true
-    cancelRoomBleOnly()
-    scheduleNextRoomProbe(after: 1.5)
   }
 
   func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-    guard let services = peripheral.services else { return }
+    guard let services = peripheral.services else {
+      if peripheral === roomPeripheral { roomServicesDiscovering = false }
+      return
+    }
     if peripheral.identifier == gateBlePeripheral?.identifier {
       for s in services where s.uuid == gateServiceUUID {
         peripheral.discoverCharacteristics(nil, for: s)
@@ -1644,11 +1844,13 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       return
     }
 
-    for s in services where s.uuid == roomServiceUUID {
-      peripheral.discoverCharacteristics(nil, for: s)
+    guard error == nil, state != .idle, peripheral === roomPeripheral,
+          peripheral.state == .connected,
+          let service = services.first(where: { $0.uuid == roomServiceUUID }) else {
+      if peripheral === roomPeripheral { roomServicesDiscovering = false }
       return
     }
-    for s in services { peripheral.discoverCharacteristics(nil, for: s) }
+    peripheral.discoverCharacteristics(nil, for: service)
   }
 
   func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
@@ -1675,7 +1877,11 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       return
     }
 
-    // 房门锁特征就绪（在连接第一时间即提前订阅 Notify 并记录时间戳！）
+    guard error == nil, state != .idle, peripheral === roomPeripheral, peripheral.state == .connected,
+          service.uuid == roomServiceUUID, peripheral.services?.contains(where: { $0 === service }) == true else {
+      if peripheral === roomPeripheral { roomServicesDiscovering = false }
+      return
+    }
     for c in chars {
       if roomNotifyCh == nil && (c.properties.contains(.notify) || c.properties.contains(.indicate) || c.uuid == notifyCharUUID) {
         roomNotifyCh = c
@@ -1685,17 +1891,36 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       }
     }
     if let nCh = roomNotifyCh, roomWriteCh != nil, !roomServicesReady {
-      peripheral.setNotifyValue(true, for: nCh)
-      roomNotifyReadyAt = Date()
-      roomServicesReady = true
-      log("门锁特征预握手就绪，等待跨过门前阈值即刻发包")
-
-      // 若此时已经处于开锁态，立即发包（若指令包尚在单飞请求中，请求完成回调也会自动触发发包）
-      if state == .unlockingRoom && !roomHasWritten {
-        if let pkts = prefetchedPackets, !pkts.isEmpty, Date().timeIntervalSince(prefetchedAt) <= 80.0 {
-          tryWriteRoomPackets(packets: pkts, isFromPrefetch: true)
-        }
+      if nCh.isNotifying {
+        roomSubscriptionReady()
+      } else {
+        peripheral.setNotifyValue(true, for: nCh)
       }
+    } else if !roomServicesReady {
+      roomServicesDiscovering = false
+    }
+  }
+
+  func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
+    guard peripheral === roomPeripheral, peripheral.state == .connected,
+          characteristic === roomNotifyCh else { return }
+    guard error == nil, characteristic.isNotifying else {
+      roomServicesReady = false
+      roomServicesDiscovering = false
+      roomNotifyReadyAt = nil
+      return
+    }
+    roomSubscriptionReady()
+  }
+
+  private func roomSubscriptionReady() {
+    guard state != .idle, !roomServicesReady, roomWriteCh != nil else { return }
+    roomNotifyReadyAt = Date()
+    roomServicesReady = true
+    roomServicesDiscovering = false
+    if state == .unlockingRoom, !roomHasWritten, let pkts = prefetchedPackets,
+       !pkts.isEmpty, Date().timeIntervalSince(prefetchedAt) <= 80.0 {
+      tryWriteRoomPackets(packets: pkts, isFromPrefetch: true)
     }
   }
 
@@ -1713,7 +1938,7 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       return
     }
 
-    if peripheral.identifier == roomPeripheral?.identifier {
+    if state == .unlockingRoom, sentRoomPacket, peripheral === roomPeripheral, characteristic === roomNotifyCh {
       log("锁回包: \(hex)")
       if hex.contains(roomAckHex) {
         onRoomUnlockSucceeded()

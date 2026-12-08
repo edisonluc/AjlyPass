@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:ajly_pass/core/location_privacy.dart';
 import 'package:ajly_pass/core/theme.dart';
 
 // 全局日志中心（性能：日志不重建业务页面）
@@ -24,18 +25,22 @@ void appLogRaw(String line) {
   gLogs.value = next;
 }
 
-void showNsToast(BuildContext context, String msg) {
+void showNsToast(BuildContext context, String msg, {String? privateText}) {
   final p = NsPalette.of(context);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(
-          msg,
-          style: TextStyle(
-            color: p.text,
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
+        content: Builder(
+          builder: (context) => Text(
+            privateText != null && LocationPrivacy.of(context)
+                ? privateText
+                : msg,
+            style: TextStyle(
+              color: p.text,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
         backgroundColor: p.isDark ? const Color(0xFF26262C) : Colors.white,

@@ -59,7 +59,9 @@ class _MainShellState extends State<MainShell> {
         showNsToast(context, summary);
       }
     } catch (e) {
-      if (mounted) showNsToast(context, '绑定失败: $e');
+      if (mounted) {
+        showNsToast(context, '绑定失败: $e', privateText: '绑定未完成，请检查凭证后再试一次');
+      }
     }
   }
 
@@ -81,10 +83,14 @@ class _MainShellState extends State<MainShell> {
     final p = NsPalette.of(context);
     final highContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
     final overlay = p.isDark
-        ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent)
-        : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent);
+        ? SystemUiOverlayStyle.light
+            .copyWith(statusBarColor: Colors.transparent)
+        : SystemUiOverlayStyle.dark
+            .copyWith(statusBarColor: Colors.transparent);
     final bottomSafe = math.max(MediaQuery.paddingOf(context).bottom, 10.0);
 
+    final barHeight =
+        math.max(58.0, 36 + MediaQuery.textScalerOf(context).scale(11) * 1.5);
     final barBg = highContrast ? p.card : p.tabBar;
     final barBorder = highContrast
         ? (p.isDark ? const Color(0x40FFFFFF) : const Color(0x33000000))
@@ -104,7 +110,7 @@ class _MainShellState extends State<MainShell> {
               left: 0,
               right: 0,
               bottom: 0,
-              height: bottomSafe + 72,
+              height: bottomSafe + barHeight + 14,
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -145,7 +151,7 @@ class _MainShellState extends State<MainShell> {
                       sigmaY: highContrast ? 0 : 24,
                     ),
                     child: Container(
-                      height: 58,
+                      height: barHeight,
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         color: barBg,
@@ -198,14 +204,16 @@ class _MainShellState extends State<MainShell> {
     final active = _tab == index;
     return Expanded(
       child: Semantics(
+        container: true,
         button: true,
         selected: active,
-        label: label,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => _selectTab(index),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
             curve: Curves.easeOutCubic,
             height: double.infinity,
             decoration: BoxDecoration(

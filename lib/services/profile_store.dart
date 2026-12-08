@@ -72,7 +72,7 @@ Future<String> activateDemoProfile() async {
   gateRefreshReq.value++;
   meterRefreshReq.value++;
   appLog('已加载离线示例房源：$demoName');
-  return '已进入示例房源体验模式（云栖智寓A栋 704房）';
+  return '已载入示例房源';
 }
 
 Future<void> clearAllLocalData() async {
@@ -358,7 +358,7 @@ Future<String> autoDiscoverAndSaveFromToken(String rawInput) async {
       ? prettyMac(cur['mac']!)
       : '将在开门时自动识别';
   appLog('房源配置同步完成：$activeProfile ($curMac)');
-  return '已成功绑定「$activeProfile」· MAC $curMac';
+  return '房源已绑定，钥匙准备好了';
 }
 
 Future<String> importFromClipboard() async {

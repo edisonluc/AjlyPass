@@ -38,9 +38,8 @@ class _NsPressableState extends State<NsPressable> {
   Widget build(BuildContext context) {
     if (widget.onTap == null) return widget.child;
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final dur = reduceMotion
-        ? Duration.zero
-        : Duration(milliseconds: _down ? 80 : 180);
+    final dur =
+        reduceMotion ? Duration.zero : Duration(milliseconds: _down ? 80 : 180);
 
     return GestureDetector(
       behavior: widget.behavior,
@@ -97,7 +96,7 @@ class NsCard extends StatelessWidget {
                 ),
               ],
       ),
-      child: child,
+      child: Material(type: MaterialType.transparency, child: child),
     );
     if (onTap != null) {
       return NsPressable(
@@ -129,7 +128,9 @@ class NsCircleIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = NsPalette.of(context);
     final btn = Semantics(
+      container: true,
       button: true,
+      enabled: onTap != null,
       label: tooltip,
       child: NsPressable(
         pressedScale: 0.92,
@@ -172,7 +173,7 @@ class NsCircleIconButton extends StatelessWidget {
       ),
     );
     if (tooltip != null) {
-      return Tooltip(message: tooltip!, child: btn);
+      return Tooltip(message: tooltip!, excludeFromSemantics: true, child: btn);
     }
     return btn;
   }
@@ -359,45 +360,46 @@ class NsCompactStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 30,
-      decoration: BoxDecoration(
-        color: p.cardElev,
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: p.border, width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onMinus,
-            child: SizedBox(
-              width: 34,
-              height: 30,
-              child: Icon(
-                CupertinoIcons.minus,
-                size: 13,
-                color: onMinus != null ? p.blueText : p.muted,
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Container(
+          width: 78,
+          height: 30,
+          decoration: BoxDecoration(
+            color: p.cardElev,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: p.border),
+          ),
+          child:
+              Center(child: Container(width: 1, height: 14, color: p.divider)),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 44,
+              child: IconButton(
+                tooltip: '减少一分钟',
+                onPressed: onMinus,
+                iconSize: 14,
+                color: p.blueText,
+                icon: const Icon(CupertinoIcons.minus),
               ),
             ),
-          ),
-          Container(width: 1, height: 14, color: p.divider),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onPlus,
-            child: SizedBox(
-              width: 34,
-              height: 30,
-              child: Icon(
-                CupertinoIcons.plus,
-                size: 13,
-                color: onPlus != null ? p.blueText : p.muted,
+            SizedBox.square(
+              dimension: 44,
+              child: IconButton(
+                tooltip: '增加一分钟',
+                onPressed: onPlus,
+                iconSize: 14,
+                color: p.blueText,
+                icon: const Icon(CupertinoIcons.plus),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }

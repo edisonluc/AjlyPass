@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:ajly_pass/core/location_privacy.dart';
 import 'package:ajly_pass/core/constants.dart';
 import 'package:ajly_pass/core/logger.dart';
 import 'package:ajly_pass/core/theme.dart';
@@ -275,7 +276,7 @@ class _MeterRecordPageState extends State<MeterRecordPage> {
             _loading = false;
             _syncing = false;
           });
-          showNsToast(context, msg);
+          showNsToast(context, msg, privateText: '抄表记录未能更新');
         }
       }
     } catch (e) {
@@ -291,7 +292,7 @@ class _MeterRecordPageState extends State<MeterRecordPage> {
           _loading = false;
           _syncing = false;
         });
-        showNsToast(context, '$e');
+        showNsToast(context, '$e', privateText: '抄表记录未能更新');
       }
     }
   }
@@ -338,7 +339,7 @@ class _MeterRecordPageState extends State<MeterRecordPage> {
               const SizedBox(width: 9),
               Expanded(
                 child: Text(
-                  _meterSn.isNotEmpty
+                  !LocationPrivacy.of(context) && _meterSn.isNotEmpty
                       ? '${widget.isElectric ? '电表编号' : '水表编号'}：$_meterSn'
                       : (widget.isElectric ? '房间智能电表' : '房间智能水表'),
                   maxLines: 1,
@@ -351,7 +352,7 @@ class _MeterRecordPageState extends State<MeterRecordPage> {
                   ),
                 ),
               ),
-              if (_meterSn.isNotEmpty)
+              if (!LocationPrivacy.of(context) && _meterSn.isNotEmpty)
                 Tooltip(
                   message: '复制编号',
                   child: NsPressable(
@@ -468,10 +469,7 @@ class _MeterRecordPageState extends State<MeterRecordPage> {
                     ),
                   ),
                   const Spacer(),
-                  Text(
-                    '当日 ',
-                    style: TextStyle(color: p.sub, fontSize: 11.5),
-                  ),
+                  Text('当日 ', style: TextStyle(color: p.sub, fontSize: 11.5)),
                   Text(
                     '${_fmtQty(selected.usage)} $_cnUnit',
                     style: TextStyle(
@@ -842,7 +840,9 @@ class _MeterRecordPageState extends State<MeterRecordPage> {
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            _error!,
+                            LocationPrivacy.of(context)
+                                ? '暂时无法读取抄表记录，请再试一次'
+                                : _error!,
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: p.sub,
