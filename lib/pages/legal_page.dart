@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ajly_pass/core/theme.dart';
+import 'package:ajly_pass/services/compliance_service.dart';
 import 'package:ajly_pass/widgets/ns_widgets.dart';
 
 enum LegalDocType { privacy, terms }
@@ -37,9 +38,9 @@ Future<void> maybeShowPrivacyConsent(BuildContext context) async {
             children: [
               Text(
                 '在开始使用前，请您了解并确认以下隐私与合规说明：\n\n'
-                '1. 独立工具声明：本应用为独立第三方智能门锁、门禁与表计辅助管理工具，仅在您本人合法持有在租房源授权的前提下协助管理设备，与任何公寓运营方或门锁品牌无隶属关系。\n\n'
-                '2. 本地隐私保护：您导入的通行凭证与蓝牙设备标识仅保存在本机系统存储中，仅在您发起操作时直连对应服务端接口，开发者不设中转服务器，绝不收集、上传或共享您的个人信息。\n\n'
-                '3. 按需使用权限：蓝牙权限仅用于点击开锁或限时回家待命窗口内的门锁连接，进门或超时后即刻自动休眠。',
+                '1. 独立工具声明：本应用为面向兼容公寓在租住户的独立辅助工具，仅在您本人合法持有有效通行凭证的前提下协助操作设备，与任何公寓运营方或门锁品牌无隶属关系。\n\n'
+                '2. 本机沙盒存储与直连说明：您主动导入的通行凭证、房源标识及蓝牙配对 UUID 仅保存在本机 iPhone 沙盒中，开发者不收集、不存储、不中转任何个人数据；当您执行开锁、门禁或查表操作时，iPhone 会直接向对应的第三方房源服务平台发起请求以核验权限。\n\n'
+                '3. 按需使用权限：蓝牙权限仅用于点击开锁或您主动启动的限时归家待命时段，解锁完成或超时后立即恢复休眠。',
                 style: TextStyle(color: p.sub, fontSize: 12.5, height: 1.55),
               ),
               const SizedBox(height: 12),
@@ -122,12 +123,43 @@ class LegalPage extends StatelessWidget {
   final LegalDocType type;
   const LegalPage({super.key, required this.type});
 
+  Widget _buildSectionList(NsPalette p, List<(String, String)> sections) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: sections
+          .map(
+            (sec) => Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    sec.$1,
+                    style: TextStyle(
+                      color: p.text,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    sec.$2,
+                    style: TextStyle(color: p.sub, fontSize: 12.5, height: 1.6),
+                  ),
+                ],
+              ),
+            ),
+          )
+          .toList(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = NsPalette.of(context);
     final isPrivacy = type == LegalDocType.privacy;
     final title = isPrivacy ? '隐私政策' : '用户协议';
-    final sections = isPrivacy ? _privacySections : _termsSections;
+    final sections = isPrivacy ? _privacySectionsZh : _termsSections;
 
     return Scaffold(
       backgroundColor: p.bg,
@@ -180,39 +212,90 @@ class LegalPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '生效日期：2026 年 11 月 30 日',
+                          '生效日期：2026 年 11 月 30 日 · 最近修订：2026 年 12 月 9 日',
                           style: TextStyle(color: p.muted, fontSize: 11.5),
                         ),
                         const SizedBox(height: 14),
-                        ...sections.map(
-                          (sec) => Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  sec.$1,
-                                  style: TextStyle(
-                                    color: p.text,
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  sec.$2,
-                                  style: TextStyle(
-                                    color: p.sub,
-                                    fontSize: 12.5,
-                                    height: 1.6,
-                                  ),
-                                ),
-                              ],
+                        _buildSectionList(p, sections),
+                        if (isPrivacy) ...[
+                          Divider(height: 24, thickness: 1, color: p.divider),
+                          Text(
+                            'Privacy Policy (English)',
+                            style: TextStyle(
+                              color: p.text,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Effective Date: November 30, 2026 · Last Updated: December 9, 2026',
+                            style: TextStyle(color: p.muted, fontSize: 11.5),
+                          ),
+                          const SizedBox(height: 14),
+                          _buildSectionList(p, _privacySectionsEn),
+                        ],
                       ],
                     ),
+                  ),
+                  ValueListenableBuilder<ComplianceMeta>(
+                    valueListenable: ComplianceService.notifier,
+                    builder: (context, meta, _) {
+                      if (!meta.hasIcp) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: NsCard(
+                          key: const ValueKey('legal_icp_card'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          onTap: () => ComplianceService.openExternalUrl(
+                            context,
+                            meta.icpUrl,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                CupertinoIcons.checkmark_shield,
+                                size: 16,
+                                color: p.blueText,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'ICP 备案号：${meta.icpNumber}',
+                                      style: TextStyle(
+                                        color: p.text,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '点击前往工业和信息化部政务服务平台查询（beian.miit.gov.cn）',
+                                      style: TextStyle(
+                                        color: p.sub,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                CupertinoIcons.arrow_up_right,
+                                size: 14,
+                                color: p.muted,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -224,43 +307,79 @@ class LegalPage extends StatelessWidget {
   }
 }
 
-const List<(String, String)> _privacySections = [
+const List<(String, String)> _privacySectionsZh = [
   (
-    '一、我们如何处理和存储您的数据',
-    '乐寓钥匙（LeYu Key）采用纯本地直连架构，不设任何开发者自有业务服务器或云端数据库。您主动导入的通行授权凭证、租约房间标识及蓝牙外设配对 UUID 仅存储在您当前 iPhone 设备的本地应用沙盒（UserDefaults / SharedPreferences）内，绝不会上传给开发者或任何第三方统计、广告平台。',
+    '一、本机沙盒存储与开发者零收集原则',
+    '您主动导入的通行授权凭证、房源标识及蓝牙外设配对 UUID 仅保存在您当前 iPhone 设备的本地应用沙盒（UserDefaults / SharedPreferences）内。开发者不设任何用户账号体系或业务中转数据库，不收集、不存储、不中转、不出售或共享您的任何个人数据或通行凭证。',
   ),
   (
-    '二、系统权限用途说明',
-    '1. 蓝牙权限（Bluetooth）：用于在您点击「开锁」、使用快捷指令开门或处于限时「回家待命窗口」期间，扫描并连接您房间与社区公区的蓝牙智能门锁设备以发送开门指令。平时应用处于零扫描休眠态。\n'
-    '2. 通知权限（Notifications，可选）：仅用于在限时回家待命自动开启房门或待命超时恢复休眠时向您发送本地状态提醒。\n'
-    '3. 剪贴板读取（用户主动触发）：仅在您点击「从剪贴板粘贴并自动绑定」按钮时读取一次剪贴板文本用于解析通行凭证，应用绝不在后台自动读取剪贴板。',
+    '二、与第三方房源服务平台的直接通信说明',
+    '当您主动执行开锁、开启社区公区门禁、校验绑定房源或刷新水电表读数时，您的 iPhone 会携带本机保存的住户授权凭证与房源标识，直接向对应的第三方房源服务平台发起 HTTPS 请求，以实时核验您的在租住户权限并获取门锁指令、门禁列表或表计抄表读数。上述通信由您的手机与对应第三方房源服务平台直接完成，不经过任何开发者中转服务器；房源服务平台对其服务端数据的处理适用其各自的隐私政策。',
   ),
   (
-    '三、第三方 SDK 与数据追踪声明',
-    '本应用未集成任何广告 SDK、第三方行为分析 SDK 或跨应用追踪代码，不读取广告标识符（IDFA），不进行任何用户画像或追踪。',
+    '三、官方合规与技术支持站点的匿名访问',
+    '若客户端配置了官方合规与技术支持站点，应用仅通过纯匿名 GET 请求读取公开的 ICP 备案信息、隐私政策链接、技术支持入口与版本公告（/api/v1/app-meta.json），绝不携带或上传任何住户通行凭证、房源标识、住址或设备唯一标识符。网络离线或超时时将自动静默降级，不影响任何开门功能。',
   ),
   (
-    '四、数据删除与撤回同意',
-    '您可随时在「设置与通行凭证」页面点击单个房源右侧的删除图标移除对应配置，或点击底部「清除全部本地数据」一键销毁本机保存的所有凭证、门禁缓存与运行日志。卸载本应用亦会由 iOS 系统彻底清除全部本地沙盒数据。',
+    '四、系统权限用途与零第三方追踪声明',
+    '1. 蓝牙权限（Bluetooth）：仅在您点击开锁、运行快捷指令或主动启动限时「归家待命」时段内，扫描并连接您已获授权的房门锁与社区门禁设备；日常处于零扫描休眠态。\n'
+    '2. 实时活动与灵动岛（Live Activities）：仅在主动启动的归家待命期间由本机计时器显示剩余时间（不使用远程推送令牌），锁屏与灵动岛自动隐去具体楼栋和房号。\n'
+    '3. 通知权限（Notifications，可选）：仅用于发送归家待命状态变化的本地通知。\n'
+    '4. 剪贴板读取（仅用户主动触发）：仅在您点击「从剪贴板绑定钥匙」按钮时读取一次剪贴板内容以解析凭证，绝不在后台静默读取。\n'
+    '5. 零追踪 SDK：本应用未集成任何广告 SDK、第三方行为统计 SDK 或跨应用追踪代码，不读取广告标识符（IDFA）。',
   ),
   (
-    '五、联系我们',
-    '如您对本隐私政策或数据处理方式有任何疑问、建议或投诉，可通过 App Store 产品页公示的技术支持邮箱或支持网页与开发者取得联系。',
+    '五、「清除全部本地数据」的作用范围',
+    '您可随时在「设置与通行凭证」底部点击「清除全部本地数据」：该操作将立即停止归家待命，并彻底清空本机沙盒内的通行凭证、房源档案、门禁蓝牙配对缓存、界面偏好设置与本地诊断日志（卸载应用亦会由 iOS 系统销毁全部本机沙盒数据）。此操作仅清理您手机本地保存的数据，不影响房源运营方在其平台上管理的租约状态与通行权限。',
+  ),
+  (
+    '六、联系我们',
+    '如您对本隐私政策或数据处理方式有任何疑问、建议或反馈，请通过设置页「技术支持与常见问题」或发送邮件至 luchong1999@outlook.com 与开发者取得联系。',
+  ),
+];
+
+const List<(String, String)> _privacySectionsEn = [
+  (
+    '1. On-Device Sandbox Storage & No Personal Data Collection',
+    'Access credentials, unit identifiers, and Bluetooth peripheral pairing UUIDs that you explicitly import are stored exclusively inside your iPhone\'s local app sandbox (UserDefaults / SharedPreferences). The developer does not operate any user account system or relay database, and does not collect, store, relay, sell, or share any personal data or access credentials.',
+  ),
+  (
+    '2. Direct Requests to Third-Party Property Service Platforms',
+    'When you actively unlock a room door, open a community gate, bind a residence, or refresh utility meter readings, your iPhone sends direct HTTPS requests containing your locally stored resident authorization credentials and unit identifiers to the corresponding third-party property service platform to verify your resident permissions and obtain lock commands, gate lists, or meter readings. These requests occur directly between your iPhone and the property service platform without passing through any developer server; the property platform\'s processing of service requests is governed by its own privacy policy.',
+  ),
+  (
+    '3. Anonymous Public Metadata from Official Compliance Site',
+    'When an official compliance and support website is configured, the client performs only an anonymous GET request to retrieve public ICP filing metadata, privacy policy links, support links, and release notices (/api/v1/app-meta.json). No resident credentials, unit identifiers, addresses, or device identifiers are ever sent or uploaded. Offline or timed-out requests degrade silently without blocking door access.',
+  ),
+  (
+    '4. System Permissions & Zero Third-Party Tracking',
+    '• Bluetooth: Used solely when you tap Unlock, run an App Shortcut, or explicitly start a time-bounded Return-Home standby window to communicate with authorized door locks and gates; remains idle with zero background scanning otherwise.\n'
+    '• Live Activities & Dynamic Island: Driven purely on-device (pushType: nil) during active Return-Home standby, omitting building and room numbers on the Lock Screen.\n'
+    '• Notifications (Optional) & Clipboard: Local notifications are used only for Return-Home status alerts; the clipboard is read once only when you tap "Bind from Clipboard" and never accessed silently in the background.\n'
+    '• Zero Tracking: No advertising SDKs, no third-party analytics SDKs, and no IDFA or cross-app tracking.',
+  ),
+  (
+    '5. Scope of "Clear All Local Data"',
+    'You can tap "Settings & Credentials → Clear All Local Data" at any time to immediately stop Return-Home standby and permanently erase all credentials, unit profiles, gate Bluetooth pairing caches, preferences, and diagnostic logs stored in your iPhone\'s local sandbox (uninstalling the app likewise removes the entire app sandbox via iOS). Clearing local data affects only this device and does not alter or revoke lease permissions managed by your property operator.',
+  ),
+  (
+    '6. Contact Us',
+    'If you have questions or requests regarding this Privacy Policy, please visit the Support page in Settings or email the developer at luchong1999@outlook.com.',
   ),
 ];
 
 const List<(String, String)> _termsSections = [
   (
     '一、独立第三方工具声明',
-    '乐寓钥匙（LeYu Key）是由独立开发者开发的智能门锁、门禁与水电表便捷管理辅助工具。本应用与任何公寓租赁运营企业、物业管理方或门锁硬件制造商均不存在隶属、合作、赞助或官方授权关系。界面中展示的房源名称、设备编号及表计读数均来自用户本人合法授权绑定的名下在租房源。',
+    '乐寓钥匙（LeYu Key）是由独立开发者开发的智能门锁、社区门禁与水电表便捷管理辅助工具，面向兼容公寓的合法在租住户使用。本应用与任何公寓租赁运营企业、物业管理方或门锁硬件制造商均不存在隶属、合作、赞助或官方授权关系。界面展示的房源、门禁及表计数据均取决于住户本人有效通行凭证所对应的房源接入情况。',
   ),
   (
     '二、合法使用规范',
-    '1. 您承诺仅对本人合法承租或已获得明确通行授权的房间门锁、单元门禁及表计设备使用本应用。\n'
-    '2. 请妥善保管您的个人通行凭证及已登录本应用的手机设备，切勿将个人通行凭证分享给无关人员，亦勿将本应用用于任何未经授权的访问测试。',
+    '1. 您承诺仅对本人合法承租或已获得明确通行授权的房间门锁、社区公区门禁及表计设备使用本应用；若租约到期或通行凭证失效，相关联网权限核验将由对应房源平台自动拒绝。\n'
+    '2. 请妥善保管您的个人通行凭证及已绑定本应用的手机设备，切勿将个人通行凭证转交无关人员，亦勿将本应用用于任何未经授权的访问尝试。',
   ),
   (
     '三、门锁安全与免责提示',
-    '蓝牙连接与远程开门受手机电量、无线信号遮挡、门锁电池电量及网络状况影响。出门或使用「回家待命自动开锁」功能时，请务必保留备用开门方式（如手机常规联网或机械/密码方式），并在进门后确认房门已可靠落锁。因门锁硬件没电、信号中断或用户操作不当造成的通行延误，开发者在法律允许范围内不承担连带责任。',
+    '蓝牙连接与联网核验受手机电量、无线信号遮挡、门锁电池电量及网络状况影响。出门或使用「归家待命」功能时，请务必保留房源运营方提供的常规开门方式或备用钥匙/密码，并在进门后确认房门已可靠落锁。因门锁硬件亏电、网络中断、凭证过期或用户操作不当造成的通行延误，开发者在法律允许范围内不承担连带责任。',
   ),
 ];

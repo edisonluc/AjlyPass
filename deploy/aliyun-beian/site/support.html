@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>技术支持与常见问题 · 乐寓钥匙 (LeYu Key)</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f5f7;
+      --card: #ffffff;
+      --card-subtle: #f0f2f6;
+      --text: #1d1d1f;
+      --sub: #515154;
+      --muted: #86868b;
+      --accent: #007aff;
+      --border: rgba(0, 0, 0, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --card: #17171a;
+        --card-subtle: #222227;
+        --text: #f5f5f7;
+        --sub: #a1a1a6;
+        --muted: #6e6e73;
+        --accent: #0a84ff;
+        --border: rgba(255, 255, 255, 0.1);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 16px 56px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .container {
+      max-width: 740px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 28px;
+    }
+    .top-nav { font-size: 13px; margin-bottom: 14px; }
+    h1 { font-size: 24px; margin: 0 0 6px; }
+    .meta { color: var(--muted); font-size: 13px; margin-bottom: 22px; }
+    h2 { font-size: 17.5px; margin: 26px 0 10px; }
+    p, li { color: var(--sub); font-size: 14.5px; margin: 8px 0; }
+    ul { padding-left: 20px; }
+    .info-box {
+      background: var(--card-subtle);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin: 14px 0;
+    }
+    .faq-item {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      margin-top: 14px;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .beian-footer {
+      max-width: 740px;
+      margin: 20px auto 0;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+    .beian-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 6px;
+    }
+    .beian-links a { color: var(--sub); }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="top-nav"><a href="./index.html">← 返回乐寓钥匙主页</a> · <a href="./privacy.html">隐私政策</a></div>
+    <h1>乐寓钥匙（LeYu Key）技术支持</h1>
+    <div class="meta">蓝牙开房门、社区门禁与水电查询 · Support &amp; FAQ</div>
+
+    <h2>一、兼容房源范围与有效住户凭证要求</h2>
+    <div class="info-box">
+      <ul>
+        <li><strong>适用房源范围</strong>：乐寓钥匙面向已部署兼容蓝牙智能门锁、社区门禁及智能水电表系统的长租公寓在租住户。具体可操作的公区门禁列表、开门方式（远程或蓝牙）以及可查询的水电表读数，均取决于您所在房源的实际硬件接入情况。</li>
+        <li><strong>本人有效通行凭证</strong>：本应用为纯客户端辅助工具，不提供账号注册，亦无法为您开通任何房源权限。正式使用前，需由住户本人导入自己在有效租期内的通行授权凭证；导入后由您的 iPhone 直接向对应房源服务平台核验权限。</li>
+        <li><strong>未绑定预览（示例房源）</strong>：如果您尚未入住或希望先了解界面功能，可在首页或设置页点击「体验示例房源」，使用虚构演示数据离线浏览门锁、门禁和水电页面（演示模式不会控制任何真实门锁）。</li>
+      </ul>
+    </div>
+
+    <h2>二、授权失效与异常处理方式</h2>
+    <ul>
+      <li><strong>通行凭证过期或失效</strong>：当房源平台会话过期、更换登录状态或租约变更时，接口会提示「通行授权凭证已过期」。请确认您仍在有效租期内，获取本人最新通行凭证后在「设置与通行凭证」页面重新粘贴绑定；重新绑定会自动保留本机已配对的门锁蓝牙缓存。</li>
+      <li><strong>退租或不再使用</strong>：租约结束后，房源运营方会自动收回对应门锁与门禁权限。您也可在「设置与通行凭证 ➔ 清除全部本地数据」一键清空本机沙盒保存的所有凭证、门禁缓存、偏好设置与诊断日志。</li>
+      <li><strong>门锁硬件亏电或蓝牙无法连接</strong>：请确认 iPhone 系统蓝牙已开启并已授予乐寓钥匙蓝牙权限，同时靠近门锁 1～2 米内重试；若门锁本身电池耗尽或网关离线，请使用备用开门方式并联系您所在公寓的物业管家维护硬件。</li>
+    </ul>
+
+    <h2>三、常见问题解答（FAQ）</h2>
+
+    <div class="faq-item">
+      <p><strong>Q1：首次使用「归家待命」前需要做什么准备？</strong></p>
+      <p>A：绑定本人有效凭证后，请先站在房门旁手动点击一次首页「开锁」按钮，完成 iOS 蓝牙外设配对缓存。此后当您主动启动「归家待命」（或在支持操作按钮的 iPhone 上将「归家通行」快捷指令绑定至操作按钮）时，手机即可在设定时段内感应已绑定的房门。</p>
+    </div>
+
+    <div class="faq-item">
+      <p><strong>Q2：归家待命会一直在后台扫描蓝牙吗？如何随时停止？</strong></p>
+      <p>A：不会在日常后台持续扫描。应用默认处于休眠态，仅在您主动启动归家待命后的设定时段（默认 8 分钟，可在 1～30 分钟内调整）运行；一旦房门解锁成功或倒计时结束即自动恢复休眠。您也可以随时在首页、锁屏实时活动或长按灵动岛点击「结束待命 / 结束等待」立即停止。</p>
+    </div>
+
+    <div class="faq-item">
+      <p><strong>Q3：「隐藏地点」开关和「清除全部本地数据」有什么区别？</strong></p>
+      <p>A：开启「隐藏地点」后，界面与诊断日志中的楼栋、房号、门禁名称及表计编号会即时替换为通用称呼，方便在公共场合防窥或截图排障，关闭开关即可恢复显示；点击「清除全部本地数据」则会彻底销毁本机沙盒内的所有通行凭证、门禁配对缓存、偏好设置与诊断日志（不影响房源平台侧的租约权限）。</p>
+    </div>
+
+    <h2>四、联系我们（Contact Support）</h2>
+    <p>如您在使用过程中遇到技术问题、兼容性疑问或合规咨询，欢迎发送邮件与开发者联系（通常在 24 小时内回复）：</p>
+    <p>
+      支持邮箱：<a href="mailto:luchong1999@outlook.com">luchong1999@outlook.com</a><br />
+      隐私政策：<a href="./privacy.html">阅读《乐寓钥匙隐私政策（中 / EN）》</a>
+    </p>
+  </main>
+
+  <footer class="beian-footer">
+    <div>乐寓钥匙（LeYu Key） · <a href="./index.html">官方主页</a> · <a href="./privacy.html">隐私政策</a></div>
+    <div class="beian-links" id="beian-bar" hidden>
+      <a id="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
+      <a id="mps-link" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      function safeMiitUrl(raw) {
+        try {
+          var u = new URL(raw);
+          var h = u.hostname.toLowerCase();
+          if (u.protocol === 'https:' && (h === 'beian.miit.gov.cn' || h.endsWith('.miit.gov.cn'))) {
+            return u.toString();
+          }
+        } catch (_) {}
+        return 'https://beian.miit.gov.cn/';
+      }
+      function safeMpsUrl(raw) {
+        try {
+          var u = new URL(raw);
+          var h = u.hostname.toLowerCase();
+          if (u.protocol === 'https:' && (h === 'beian.mps.gov.cn' || h.endsWith('.mps.gov.cn'))) {
+            return u.toString();
+          }
+        } catch (_) {}
+        return 'https://beian.mps.gov.cn/';
+      }
+      fetch('./api/v1/app-meta.json', { cache: 'no-cache' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (meta) {
+          if (!meta || typeof meta !== 'object') return;
+          var bar = document.getElementById('beian-bar');
+          var icpEl = document.getElementById('icp-link');
+          var mpsEl = document.getElementById('mps-link');
+          var shown = false;
+          if (typeof meta.icpNumber === 'string' && meta.icpNumber.trim()) {
+            icpEl.textContent = 'ICP 备案号：' + meta.icpNumber.trim();
+            icpEl.href = safeMiitUrl(meta.icpUrl);
+            icpEl.hidden = false;
+            shown = true;
+          }
+          if (typeof meta.mpsBeianNumber === 'string' && meta.mpsBeianNumber.trim()) {
+            mpsEl.textContent = meta.mpsBeianNumber.trim();
+            mpsEl.href = safeMpsUrl(meta.mpsBeianUrl);
+            mpsEl.hidden = false;
+            shown = true;
+          }
+          if (shown) bar.hidden = false;
+        })
+        .catch(function () {});
+    })();
+  </script>
+</body>
+</html>

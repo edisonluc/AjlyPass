@@ -11,8 +11,21 @@ EXPORT_DIR="$ROOT_DIR/build/ios/ipa_upload"
 
 echo "1/3 同步 Flutter Release 配置..."
 flutter pub get
+DART_DEFINE_ARGS=()
 if [ -n "${WX_MINI_APP_ID:-}" ]; then
-  flutter build ios --config-only --release --dart-define="WX_MINI_APP_ID=${WX_MINI_APP_ID}"
+  DART_DEFINE_ARGS+=(--dart-define="WX_MINI_APP_ID=${WX_MINI_APP_ID}")
+fi
+if [ -n "${APP_ICP_NUMBER:-}" ]; then
+  DART_DEFINE_ARGS+=(--dart-define="APP_ICP_NUMBER=${APP_ICP_NUMBER}")
+fi
+if [ -n "${APP_ICP_URL:-}" ]; then
+  DART_DEFINE_ARGS+=(--dart-define="APP_ICP_URL=${APP_ICP_URL}")
+fi
+if [ -n "${OFFICIAL_SITE_BASE_URL:-}" ]; then
+  DART_DEFINE_ARGS+=(--dart-define="OFFICIAL_SITE_BASE_URL=${OFFICIAL_SITE_BASE_URL}")
+fi
+if [ ${#DART_DEFINE_ARGS[@]} -gt 0 ]; then
+  flutter build ios --config-only --release "${DART_DEFINE_ARGS[@]}"
 else
   flutter build ios --config-only --release
 fi

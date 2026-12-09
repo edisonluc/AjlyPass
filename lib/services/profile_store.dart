@@ -5,7 +5,9 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ajly_pass/core/constants.dart';
+import 'package:ajly_pass/core/location_privacy.dart';
 import 'package:ajly_pass/core/logger.dart';
+import 'package:ajly_pass/core/theme.dart';
 import 'package:ajly_pass/core/utils.dart';
 import 'package:ajly_pass/services/auto_unlock_bridge.dart';
 
@@ -91,11 +93,15 @@ Future<void> clearAllLocalData() async {
     await p.remove('cfg_$k');
   }
   await p.remove('custom_token');
+  await p.remove('hide_location_details');
+  await p.remove('ns_theme_mode');
   for (final k in p.getKeys().toList()) {
     if (k.startsWith('meter_daily_snapshots_v1')) {
       await p.remove(k);
     }
   }
+  await LocationPrivacy.load();
+  await loadThemePref();
   await AutoUnlockBridge.syncProfile('{}', '');
   homeRefresh.value++;
   gateRefreshReq.value++;

@@ -4,6 +4,8 @@ import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var systemChannel: FlutterMethodChannel?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -15,9 +17,55 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    AutoUnlockManager.shared.attachFlutter(
-      messenger: engineBridge.applicationRegistrar.messenger()
+    let messenger = engineBridge.applicationRegistrar.messenger()
+    AutoUnlockManager.shared.attachFlutter(messenger: messenger)
+    attachSystemChannel(messenger: messenger)
+  }
+
+  private func attachSystemChannel(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.luchong.smartstaykey/system",
+      binaryMessenger: messenger
     )
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handleSystemMethodCall(call, result: result)
+    }
+    systemChannel = channel
+  }
+
+  private func handleSystemMethodCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "openExternalUrl":
+      let rawUrl: String?
+      if let direct = call.arguments as? String {
+        rawUrl = direct
+      } else if let dict = call.arguments as? [String: Any],
+                let nested = dict["url"] as? String {
+        rawUrl = nested
+      } else {
+        rawUrl = nil
+      }
+
+      guard let trimmed = rawUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !trimmed.isEmpty,
+            let components = URLComponents(string: trimmed),
+            let scheme = components.scheme?.lowercased(),
+            (scheme == "https" || scheme == "http"),
+            let host = components.host,
+            !host.isEmpty,
+            let url = components.url else {
+        result(false)
+        return
+      }
+
+      DispatchQueue.main.async {
+        UIApplication.shared.open(url, options: [:]) { opened in
+          result(opened)
+        }
+      }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
   }
 
   override func application(

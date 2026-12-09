@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "appName": "乐寓钥匙",
+  "englishName": "LeYu Key",
+  "bundleId": "com.luchong.smartstaykey",
+  "latestVersion": "1.0.2",
+  "icpNumber": "",
+  "icpUrl": "https://beian.miit.gov.cn/",
+  "mpsBeianNumber": "",
+  "mpsBeianUrl": "https://beian.mps.gov.cn/",
+  "privacyUrl": "https://leyu.example.com/privacy.html",
+  "supportUrl": "https://leyu.example.com/support.html",
+  "announcement": "",
+  "updatedAt": "2026-12-09"
+}

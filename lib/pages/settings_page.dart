@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:ajly_pass/core/theme.dart';
 import 'package:ajly_pass/core/utils.dart';
 import 'package:ajly_pass/pages/legal_page.dart';
 import 'package:ajly_pass/pages/nav_helpers.dart';
+import 'package:ajly_pass/services/compliance_service.dart';
 import 'package:ajly_pass/services/profile_store.dart';
 import 'package:ajly_pass/widgets/ns_widgets.dart';
 
@@ -50,6 +53,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _tokenCtrl = TextEditingController(
       text: rawTok == kDemoToken ? '' : rawTok,
     );
+    unawaited(ComplianceService.refresh());
   }
 
   @override
@@ -124,7 +128,7 @@ class _SettingsPageState extends State<SettingsPage> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Text('清除全部本地数据', style: TextStyle(color: p.text, fontSize: 15)),
         content: Text(
-          '将立即停止后台回家待命，并清空本机保存的所有房源通行凭证、门禁蓝牙配对缓存与诊断日志。确定继续吗？',
+          '将立即停止后台归家待命，并彻底清空本机沙盒保存的所有通行凭证、门禁配对缓存、偏好设置与诊断日志（不影响房源运营方管理的租约权限）。确定继续吗？',
           style: TextStyle(color: p.sub, fontSize: 13, height: 1.45),
         ),
         actions: [
@@ -265,30 +269,69 @@ class _SettingsPageState extends State<SettingsPage> {
     required NsPalette p,
     required IconData icon,
     required String label,
+    String? trailingText,
+    bool externalLink = false,
     Color? tint,
+    Key? rowKey,
     required VoidCallback onTap,
   }) {
     return NsPressable(
+      key: rowKey,
       pressedScale: 0.99,
       onTap: onTap,
-      child: SizedBox(
-        height: 46,
-        child: Row(
-          children: [
-            Icon(icon, size: 16, color: tint ?? p.blueText),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: tint ?? p.text,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 46),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              Icon(icon, size: 16, color: tint ?? p.blueText),
+              const SizedBox(width: 10),
+              if (trailingText == null)
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: tint ?? p.text,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                )
+              else ...[
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: tint ?? p.text,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    trailingText,
+                    textAlign: TextAlign.right,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: p.sub,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Icon(
+                externalLink
+                    ? CupertinoIcons.arrow_up_right
+                    : CupertinoIcons.chevron_right,
+                size: externalLink ? 13.5 : 14,
+                color: p.muted,
               ),
-            ),
-            Icon(CupertinoIcons.chevron_right, size: 14, color: p.muted),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -766,43 +809,169 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     ),
                   ),
-                  NsCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 2,
-                    ),
-                    child: Column(
-                      children: [
-                        _buildSupportRow(
-                          p: p,
-                          icon: CupertinoIcons.waveform_path_ecg,
-                          label: '连接与诊断日志',
-                          onTap: () => pushLogs(context),
-                        ),
-                        Divider(height: 1, thickness: 1, color: p.divider),
-                        _buildSupportRow(
-                          p: p,
-                          icon: CupertinoIcons.hand_raised,
-                          label: '隐私政策',
-                          onTap: () => pushLegal(context, LegalDocType.privacy),
-                        ),
-                        Divider(height: 1, thickness: 1, color: p.divider),
-                        _buildSupportRow(
-                          p: p,
-                          icon: CupertinoIcons.doc_plaintext,
-                          label: '用户协议',
-                          onTap: () => pushLegal(context, LegalDocType.terms),
-                        ),
-                        Divider(height: 1, thickness: 1, color: p.divider),
-                        _buildSupportRow(
-                          p: p,
-                          icon: CupertinoIcons.trash_circle,
-                          label: '清除全部本地数据',
-                          tint: p.red,
-                          onTap: _confirmClearAllData,
-                        ),
-                      ],
-                    ),
+                  ValueListenableBuilder<ComplianceMeta>(
+                    valueListenable: ComplianceService.notifier,
+                    builder: (context, meta, _) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          NsCard(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 2,
+                            ),
+                            child: Column(
+                              children: [
+                                _buildSupportRow(
+                                  p: p,
+                                  icon: CupertinoIcons.waveform_path_ecg,
+                                  label: '连接与诊断日志',
+                                  onTap: () => pushLogs(context),
+                                ),
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: p.divider,
+                                ),
+                                _buildSupportRow(
+                                  rowKey: const ValueKey(
+                                    'settings_support_row',
+                                  ),
+                                  p: p,
+                                  icon: CupertinoIcons.question_circle,
+                                  label: '技术支持与常见问题',
+                                  externalLink: true,
+                                  onTap: () =>
+                                      ComplianceService.openExternalUrl(
+                                        context,
+                                        meta.supportUrl,
+                                      ),
+                                ),
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: p.divider,
+                                ),
+                                _buildSupportRow(
+                                  p: p,
+                                  icon: CupertinoIcons.hand_raised,
+                                  label: '隐私政策',
+                                  onTap: () =>
+                                      pushLegal(context, LegalDocType.privacy),
+                                ),
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: p.divider,
+                                ),
+                                _buildSupportRow(
+                                  p: p,
+                                  icon: CupertinoIcons.doc_plaintext,
+                                  label: '用户协议',
+                                  onTap: () =>
+                                      pushLegal(context, LegalDocType.terms),
+                                ),
+                                if (meta.hasIcp) ...[
+                                  Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: p.divider,
+                                  ),
+                                  _buildSupportRow(
+                                    rowKey: const ValueKey('settings_icp_row'),
+                                    p: p,
+                                    icon: CupertinoIcons.checkmark_shield,
+                                    label: 'ICP 备案号',
+                                    trailingText: meta.icpNumber,
+                                    externalLink: true,
+                                    onTap: () =>
+                                        ComplianceService.openExternalUrl(
+                                          context,
+                                          meta.icpUrl,
+                                        ),
+                                  ),
+                                ],
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: p.divider,
+                                ),
+                                _buildSupportRow(
+                                  p: p,
+                                  icon: CupertinoIcons.trash_circle,
+                                  label: '清除全部本地数据',
+                                  tint: p.red,
+                                  onTap: _confirmClearAllData,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          Center(
+                            child: Column(
+                              children: [
+                                Text(
+                                  '$kAppDisplayName（LeYu Key） v$kAppDisplayVersion',
+                                  style: TextStyle(
+                                    color: p.muted,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                if (meta.hasIcp) ...[
+                                  const SizedBox(height: 4),
+                                  Semantics(
+                                    button: true,
+                                    link: true,
+                                    label:
+                                        'ICP 备案号：${meta.icpNumber}，点击前往工信部备案管理系统查询',
+                                    child: NsPressable(
+                                      key: const ValueKey(
+                                        'settings_icp_footer',
+                                      ),
+                                      pressedScale: 0.98,
+                                      onTap: () =>
+                                          ComplianceService.openExternalUrl(
+                                            context,
+                                            meta.icpUrl,
+                                          ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 6,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                'ICP 备案号：${meta.icpNumber}',
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                  color: p.sub,
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Icon(
+                                              CupertinoIcons.arrow_up_right,
+                                              size: 11,
+                                              color: p.muted,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),

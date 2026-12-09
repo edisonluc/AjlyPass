@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>乐寓钥匙 · LeYu Key — 蓝牙开房门、社区门禁与水电查询工具</title>
+  <meta name="description" content="乐寓钥匙（LeYu Key）是面向兼容公寓在租住户的独立智能门锁、社区门禁与水电读数查询辅助工具。" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f5f7;
+      --card: #ffffff;
+      --card-subtle: #f0f2f6;
+      --text: #1d1d1f;
+      --sub: #515154;
+      --muted: #86868b;
+      --accent: #007aff;
+      --accent-soft: rgba(0, 122, 255, 0.1);
+      --border: rgba(0, 0, 0, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #000000;
+        --card: #17171a;
+        --card-subtle: #222227;
+        --text: #f5f5f7;
+        --sub: #a1a1a6;
+        --muted: #6e6e73;
+        --accent: #0a84ff;
+        --accent-soft: rgba(10, 132, 255, 0.16);
+        --border: rgba(255, 255, 255, 0.1);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 36px 16px 56px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .shell {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .hero, .section-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 30px 28px;
+      margin-bottom: 16px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: 28px;
+      margin: 0 0 8px;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      color: var(--sub);
+      font-size: 15.5px;
+      margin: 0 0 20px;
+    }
+    .nav-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 9px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--card-subtle);
+      color: var(--text);
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: transparent;
+    }
+    h2 {
+      font-size: 18px;
+      margin: 0 0 12px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .feature {
+      background: var(--card-subtle);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .feature h3 {
+      font-size: 15px;
+      margin: 0 0 6px;
+    }
+    .feature p, .notice p, .notice li {
+      color: var(--sub);
+      font-size: 13.5px;
+      margin: 0;
+    }
+    .notice ul {
+      margin: 8px 0 0;
+      padding-left: 20px;
+    }
+    .notice li {
+      margin: 6px 0;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    .beian-footer {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+    .beian-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 6px;
+    }
+    .beian-links a {
+      color: var(--sub);
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="hero">
+      <div class="badge">iOS 工具与生活应用 · 独立开发者工具</div>
+      <h1>乐寓钥匙 · LeYu Key</h1>
+      <p class="subtitle">蓝牙开房门、社区门禁与水电查询 — 面向兼容公寓在租住户的便捷通行与表计查询工具</p>
+      <nav class="nav-actions" aria-label="站点导航">
+        <a class="btn btn-primary" href="./support.html">技术支持与常见问题</a>
+        <a class="btn" href="./privacy.html">隐私政策（中 / EN）</a>
+      </nav>
+    </header>
+
+    <section class="section-card">
+      <h2>核心功能简介</h2>
+      <div class="grid">
+        <div class="feature">
+          <h3>房门蓝牙开锁</h3>
+          <p>走近已获授权的房间门锁，轻点开锁即可建立蓝牙连接，实时查看连接进度、门锁电量参考与开门结果。</p>
+        </div>
+        <div class="feature">
+          <h3>主动归家待命</h3>
+          <p>由住户主动启动限时归家待命窗口，可通过锁屏与灵动岛查看剩余时间，靠近房门尝试感应解锁或随时结束待命。</p>
+        </div>
+        <div class="feature">
+          <h3>社区公区门禁</h3>
+          <p>集中查看名下已授权的单元门、园区出入口及支持的远程或蓝牙开门方式，支持指定默认联动门禁。</p>
+        </div>
+        <div class="feature">
+          <h3>水电抄表与每日用量</h3>
+          <p>对于已接入智能表计的房源，支持查看最近一次网关抄表读数与每日用水、用电明细记录；未绑定前可先体验离线示例房源。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-card notice">
+      <h2>独立工具与数据合规声明</h2>
+      <ul>
+        <li><strong>适用对象与独立声明</strong>：本应用由个人独立开发者开发并提供技术支持，与任何公寓租赁运营方、物业公司或门锁制造商无隶属、合作或官方授权关系。正式功能需住户本人持有兼容房源的有效在租通行凭证。</li>
+        <li><strong>本机沙盒存储与直连机制</strong>：住户主动导入的通行凭证、房源标识与蓝牙外设配对 UUID 仅保存在本机 iPhone 沙盒中，开发者不收集、不存储、不中转任何个人数据；执行开门或查表时由手机直接向对应第三方房源服务平台发起权限核验请求。</li>
+        <li><strong>公开合规元数据</strong>：本官方站点仅提供公开产品说明、隐私政策、技术支持与纯匿名合规元数据（<code>/api/v1/app-meta.json</code>），不接收或记录任何住户凭证与房源信息。</li>
+      </ul>
+    </section>
+
+    <footer class="beian-footer">
+      <div>乐寓钥匙（LeYu Key） · 联系邮箱：<a href="mailto:luchong1999@outlook.com">luchong1999@outlook.com</a></div>
+      <div class="beian-links" id="beian-bar" hidden>
+        <a id="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
+        <a id="mps-link" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      function safeMiitUrl(raw) {
+        try {
+          var u = new URL(raw);
+          var h = u.hostname.toLowerCase();
+          if (u.protocol === 'https:' && (h === 'beian.miit.gov.cn' || h.endsWith('.miit.gov.cn'))) {
+            return u.toString();
+          }
+        } catch (_) {}
+        return 'https://beian.miit.gov.cn/';
+      }
+      function safeMpsUrl(raw) {
+        try {
+          var u = new URL(raw);
+          var h = u.hostname.toLowerCase();
+          if (u.protocol === 'https:' && (h === 'beian.mps.gov.cn' || h.endsWith('.mps.gov.cn'))) {
+            return u.toString();
+          }
+        } catch (_) {}
+        return 'https://beian.mps.gov.cn/';
+      }
+      fetch('./api/v1/app-meta.json', { cache: 'no-cache' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (meta) {
+          if (!meta || typeof meta !== 'object') return;
+          var bar = document.getElementById('beian-bar');
+          var icpEl = document.getElementById('icp-link');
+          var mpsEl = document.getElementById('mps-link');
+          var shown = false;
+          if (typeof meta.icpNumber === 'string' && meta.icpNumber.trim()) {
+            icpEl.textContent = 'ICP 备案号：' + meta.icpNumber.trim();
+            icpEl.href = safeMiitUrl(meta.icpUrl);
+            icpEl.hidden = false;
+            shown = true;
+          }
+          if (typeof meta.mpsBeianNumber === 'string' && meta.mpsBeianNumber.trim()) {
+            mpsEl.textContent = meta.mpsBeianNumber.trim();
+            mpsEl.href = safeMpsUrl(meta.mpsBeianUrl);
+            mpsEl.hidden = false;
+            shown = true;
+          }
+          if (shown) bar.hidden = false;
+        })
+        .catch(function () {});
+    })();
+  </script>
+</body>
+</html>

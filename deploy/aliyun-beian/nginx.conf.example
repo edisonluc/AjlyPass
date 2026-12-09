@@ -1,0 +1,68 @@
+# 乐寓钥匙（LeYu Key）官方合规站点与公共元数据 Nginx 配置模板
+# 部署位置示例：/etc/nginx/conf.d/leyu.conf
+# 注意：请将 leyu.example.com 替换为本人已完成实名认证与备案的真实域名，切勿将私钥提交至代码仓库。
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name leyu.example.com;
+
+    # ACME / Let's Encrypt 证书续期验证目录（可选）
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/leyu-site;
+        default_type "text/plain";
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name leyu.example.com;
+
+    # TLS 证书路径（可使用阿里云免费数字证书或 certbot 签发）
+    ssl_certificate     /etc/nginx/ssl/leyu.example.com/fullchain.pem;
+    ssl_certificate_key /etc/nginx/ssl/leyu.example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_ciphers         HIGH:!aNULL:!MD5;
+    ssl_prefer_server_ciphers on;
+    ssl_session_cache   shared:LeyuSSL:10m;
+    ssl_session_timeout 1d;
+
+    root /var/www/leyu-site;
+    index index.html;
+    charset utf-8;
+
+    # 严守“不收集任何个人数据”原则：关闭常规访问日志落盘，仅保留错误级别排障日志
+    access_log off;
+    error_log  /var/log/nginx/leyu-error.log warn;
+
+    # 基础安全响应头
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+
+    # 客户端匿名公共合规元数据接口（仅允许 GET / HEAD）
+    location = /api/v1/app-meta.json {
+        limit_except GET HEAD {
+            deny all;
+        }
+        default_type application/json;
+        add_header Cache-Control "public, max-age=300" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # 静态合规页面（官方主页、双语隐私政策、技术支持页）
+    location / {
+        limit_except GET HEAD {
+            deny all;
+        }
+        add_header Cache-Control "public, max-age=600" always;
+        try_files $uri $uri/ =404;
+    }
+}
