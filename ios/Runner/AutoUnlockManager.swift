@@ -162,6 +162,7 @@ final class AutoUnlockManager: NSObject {
   private var cachedActiveProfile: [String: String] = [:]
   private var dartDefinedWxAppId: String = ""
   private var intentionalProbePause = false
+  private var dataGeneration: UInt64 = 0
 
   private var isAppInBackground: Bool {
     return UIApplication.shared.applicationState != .active
@@ -303,7 +304,17 @@ final class AutoUnlockManager: NSObject {
   func attachFlutter(messenger: FlutterBinaryMessenger) {
     let ch = FlutterMethodChannel(name: "com.luchong.smartstaykey/auto_unlock", binaryMessenger: messenger)
     ch.setMethodCallHandler { [weak self] call, result in
-      self?.handleMethodCall(call, result: result)
+      guard let self = self else {
+        result(
+          FlutterError(
+            code: "UNAVAILABLE",
+            message: "AutoUnlockManager unavailable",
+            details: nil
+          )
+        )
+        return
+      }
+      self.handleMethodCall(call, result: result)
     }
     self.channel = ch
     flushBufferedLogsToFlutter()
@@ -447,7 +458,9 @@ final class AutoUnlockManager: NSObject {
       if state == .returningHome && roomPeripheral == nil && !manualSuspended {
         fireSingleRoomProbe()
       }
-      if cachedGates.isEmpty && !isDemoProfile() { fetchGatesFromServerIfNeeded(completion: nil) }
+      if cachedGates.isEmpty && !(cachedActiveProfile["token"] ?? "").isEmpty && !isDemoProfile() {
+        fetchGatesFromServerIfNeeded(completion: nil)
+      }
       result(statusPayload())
 
     case "syncGates":
@@ -464,6 +477,9 @@ final class AutoUnlockManager: NSObject {
         saveGateIosIds(cur)
       }
       result(statusPayload())
+
+    case "clearAllNativeData":
+      clearAllNativeData(result: result)
 
     default:
       result(FlutterMethodNotImplemented)
@@ -1452,6 +1468,91 @@ final class AutoUnlockManager: NSObject {
     }
   }
 
+  private func clearAllNativeData(result: @escaping FlutterResult) {
+    dataGeneration &+= 1
+    manualSuspended = false
+    pendingIncomingUrl = nil
+
+    // 1. 立即停止归家待命、蓝牙外设连接、定时器与 Live Activity
+    hardSleep(
+      reason: "已执行清除全部本地数据，恢复休眠",
+      notify: false,
+      endLiveActivityImmediately: true
+    )
+    endAllLiveActivitiesImmediately()
+
+    for p in unclaimedRestoredPeripherals where p.state == .connected || p.state == .connecting {
+      central?.cancelPeripheralConnection(p)
+    }
+    unclaimedRestoredPeripherals.removeAll()
+
+    // 2. 取消所有在途网络请求并清空内存缓存
+    discardRoomCommands()
+    cachedActiveProfile = [:]
+    probeCount = 0
+    lastRoomRssi = -99
+
+    let purgeKeysAndReply = { [weak self] in
+      guard let self = self else {
+        result(true)
+        return
+      }
+      let explicitKeys = [
+        "au_gates_cache",
+        "au_profiles_backup",
+        "au_active_backup",
+        "au_pending_logs",
+        "au_enabled",
+        "au_state",
+        "au_gate_master_enabled",
+        "au_approaching_until",
+        "au_cooldown_until",
+        "hp_active_room_window",
+        "hp_window_minutes",
+        "hp_room_rssi_v2",
+        "hp_link_app_gate",
+        "hp_preferred_gate_id",
+        "profiles_v2",
+        "active_profile",
+        "gate_ios_ids_v1",
+        "cached_wx_app_id",
+        "custom_token",
+        "hide_location_details",
+        "ns_theme_mode",
+        "flutter.profiles_v2",
+        "flutter.active_profile",
+        "flutter.gate_ios_ids_v1",
+        "flutter.cached_wx_app_id",
+        "flutter.custom_token",
+        "flutter.hide_location_details",
+        "flutter.ns_theme_mode",
+      ]
+      for key in explicitKeys {
+        self.defaults.removeObject(forKey: key)
+      }
+      for key in self.defaults.dictionaryRepresentation().keys {
+        if key.hasPrefix("au_")
+          || (key.hasPrefix("hp_") && key != "hp_migrated_v2")
+          || key.hasPrefix("cfg_")
+          || key.hasPrefix("flutter.cfg_")
+          || key.hasPrefix("meter_daily_snapshots_v1")
+          || key.hasPrefix("flutter.meter_daily_snapshots_v1") {
+          self.defaults.removeObject(forKey: key)
+        }
+      }
+      self.defaults.set(true, forKey: "hp_migrated_v2")
+      self.pushStateToFlutter()
+      result(true)
+    }
+
+    httpSession.getAllTasks { tasks in
+      for task in tasks {
+        task.cancel()
+      }
+      DispatchQueue.main.async(execute: purgeKeysAndReply)
+    }
+  }
+
   private func fetchGatesFromServerIfNeeded(completion: (() -> Void)?) {
     let prof = activeProfileDict()
     guard !(prof["token"] ?? "").isEmpty,
@@ -1459,12 +1560,15 @@ final class AutoUnlockManager: NSObject {
       completion?()
       return
     }
+    let reqGen = dataGeneration
     var req = URLRequest(url: url, timeoutInterval: 6.0)
     req.httpMethod = "GET"
     req.allHTTPHeaderFields = apiHeaders(from: prof)
     httpSession.dataTask(with: req) { [weak self] data, _, _ in
       DispatchQueue.main.async {
         if let self = self,
+           self.dataGeneration == reqGen,
+           !(self.activeProfileDict()["token"] ?? "").isEmpty,
            let data = data,
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            (json["code"] as? Int) == 200,

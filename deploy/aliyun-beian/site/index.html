@@ -40,10 +40,7 @@
       color: var(--text);
       line-height: 1.65;
     }
-    .shell {
-      max-width: 760px;
-      margin: 0 auto;
-    }
+    .shell { max-width: 760px; margin: 0 auto; }
     .hero, .section-card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -61,21 +58,9 @@
       font-weight: 600;
       margin-bottom: 12px;
     }
-    h1 {
-      font-size: 28px;
-      margin: 0 0 8px;
-      letter-spacing: -0.02em;
-    }
-    .subtitle {
-      color: var(--sub);
-      font-size: 15.5px;
-      margin: 0 0 20px;
-    }
-    .nav-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
+    h1 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.02em; }
+    .subtitle { color: var(--sub); font-size: 15.5px; margin: 0 0 20px; }
+    .nav-actions { display: flex; flex-wrap: wrap; gap: 10px; }
     .btn {
       display: inline-flex;
       align-items: center;
@@ -88,48 +73,20 @@
       background: var(--card-subtle);
       color: var(--text);
     }
-    .btn-primary {
-      background: var(--accent);
-      color: #ffffff;
-      border-color: transparent;
-    }
-    h2 {
-      font-size: 18px;
-      margin: 0 0 12px;
-    }
+    .btn-primary { background: var(--accent); color: #ffffff; border-color: transparent; }
+    h2 { font-size: 18px; margin: 0 0 12px; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
     }
-    .feature {
-      background: var(--card-subtle);
-      border-radius: 14px;
-      padding: 16px;
-    }
-    .feature h3 {
-      font-size: 15px;
-      margin: 0 0 6px;
-    }
-    .feature p, .notice p, .notice li {
-      color: var(--sub);
-      font-size: 13.5px;
-      margin: 0;
-    }
-    .notice ul {
-      margin: 8px 0 0;
-      padding-left: 20px;
-    }
-    .notice li {
-      margin: 6px 0;
-    }
-    a {
-      color: var(--accent);
-      text-decoration: none;
-    }
-    a:hover {
-      text-decoration: underline;
-    }
+    .feature { background: var(--card-subtle); border-radius: 14px; padding: 16px; }
+    .feature h3 { font-size: 15px; margin: 0 0 6px; }
+    .feature p, .notice p, .notice li { color: var(--sub); font-size: 13.5px; margin: 0; }
+    .notice ul { margin: 8px 0 0; padding-left: 20px; }
+    .notice li { margin: 6px 0; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
     .beian-footer {
       margin-top: 24px;
       padding-top: 16px;
@@ -145,9 +102,7 @@
       gap: 14px;
       margin-top: 6px;
     }
-    .beian-links a {
-      color: var(--sub);
-    }
+    .beian-links a { color: var(--sub); }
   </style>
 </head>
 <body>
@@ -188,63 +143,67 @@
       <h2>独立工具与数据合规声明</h2>
       <ul>
         <li><strong>适用对象与独立声明</strong>：本应用由个人独立开发者开发并提供技术支持，与任何公寓租赁运营方、物业公司或门锁制造商无隶属、合作或官方授权关系。正式功能需住户本人持有兼容房源的有效在租通行凭证。</li>
-        <li><strong>本机沙盒存储与直连机制</strong>：住户主动导入的通行凭证、房源标识与蓝牙外设配对 UUID 仅保存在本机 iPhone 沙盒中，开发者不收集、不存储、不中转任何个人数据；执行开门或查表时由手机直接向对应第三方房源服务平台发起权限核验请求。</li>
-        <li><strong>公开合规元数据</strong>：本官方站点仅提供公开产品说明、隐私政策、技术支持与纯匿名合规元数据（<code>/api/v1/app-meta.json</code>），不接收或记录任何住户凭证与房源信息。</li>
+        <li><strong>本机沙盒存储与直连机制</strong>：住户主动导入的通行凭证、房源标识与蓝牙外设配对 UUID 仅保存在本机 iPhone 沙盒中，开发者不收集、不存储、不中转任何个人数据；打开已绑定房源首页刷新门锁状态及执行开门或查表时，由手机直接向对应第三方房源服务平台发起权限核验请求。</li>
+        <li><strong>零日志公开合规站点</strong>：本官方静态站点已关闭全部 HTTP/HTTPS 访问日志（<code>access_log off</code>），仅提供公开产品说明、隐私政策、技术支持与纯匿名合规元数据（<code>/api/v1/app-meta.json</code>），不留存任何客户端 IP 或访问记录。</li>
       </ul>
     </section>
 
+    <!-- 网站备案号支持直接在 data-static-site-icp 静态填入（如 粤ICP备2026000000号-1），或由 /api/v1/app-meta.json 的 siteIcpNumber 自动渲染 -->
     <footer class="beian-footer">
       <div>乐寓钥匙（LeYu Key） · 联系邮箱：<a href="mailto:luchong1999@outlook.com">luchong1999@outlook.com</a></div>
       <div class="beian-links" id="beian-bar" hidden>
-        <a id="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
-        <a id="mps-link" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
+        <a id="icp-link" data-static-site-icp="" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
+        <a id="mps-link" data-static-mps="" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
       </div>
     </footer>
   </div>
 
   <script>
     (function () {
-      function safeMiitUrl(raw) {
-        try {
-          var u = new URL(raw);
-          var h = u.hostname.toLowerCase();
-          if (u.protocol === 'https:' && (h === 'beian.miit.gov.cn' || h.endsWith('.miit.gov.cn'))) {
-            return u.toString();
+      var bar = document.getElementById('beian-bar');
+      var icpEl = document.getElementById('icp-link');
+      var mpsEl = document.getElementById('mps-link');
+
+      function applyFooter(siteIcp, mpsNo, mpsUrl) {
+        var shown = false;
+        if (typeof siteIcp === 'string' && siteIcp.trim()) {
+          icpEl.textContent = siteIcp.trim();
+          icpEl.href = 'https://beian.miit.gov.cn/';
+          icpEl.hidden = false;
+          shown = true;
+        }
+        if (typeof mpsNo === 'string' && mpsNo.trim()) {
+          mpsEl.textContent = mpsNo.trim();
+          try {
+            var u = new URL(mpsUrl || 'https://beian.mps.gov.cn/');
+            var h = u.hostname.toLowerCase();
+            mpsEl.href = (u.protocol === 'https:' && (h === 'beian.mps.gov.cn' || h.endsWith('.mps.gov.cn')))
+              ? u.toString()
+              : 'https://beian.mps.gov.cn/';
+          } catch (_) {
+            mpsEl.href = 'https://beian.mps.gov.cn/';
           }
-        } catch (_) {}
-        return 'https://beian.miit.gov.cn/';
+          mpsEl.hidden = false;
+          shown = true;
+        }
+        if (shown) bar.hidden = false;
       }
-      function safeMpsUrl(raw) {
-        try {
-          var u = new URL(raw);
-          var h = u.hostname.toLowerCase();
-          if (u.protocol === 'https:' && (h === 'beian.mps.gov.cn' || h.endsWith('.mps.gov.cn'))) {
-            return u.toString();
-          }
-        } catch (_) {}
-        return 'https://beian.mps.gov.cn/';
-      }
-      fetch('./api/v1/app-meta.json', { cache: 'no-cache' })
+
+      var staticSiteIcp = icpEl.getAttribute('data-static-site-icp') || icpEl.textContent || '';
+      var staticMps = mpsEl.getAttribute('data-static-mps') || mpsEl.textContent || '';
+      applyFooter(staticSiteIcp, staticMps, 'https://beian.mps.gov.cn/');
+
+      fetch('./api/v1/app-meta.json', { cache: 'no-cache', credentials: 'omit' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (meta) {
           if (!meta || typeof meta !== 'object') return;
-          var bar = document.getElementById('beian-bar');
-          var icpEl = document.getElementById('icp-link');
-          var mpsEl = document.getElementById('mps-link');
-          var shown = false;
-          if (typeof meta.icpNumber === 'string' && meta.icpNumber.trim()) {
-            icpEl.textContent = 'ICP 备案号：' + meta.icpNumber.trim();
-            icpEl.href = safeMiitUrl(meta.icpUrl);
-            icpEl.hidden = false;
-            shown = true;
-          }
-          if (typeof meta.mpsBeianNumber === 'string' && meta.mpsBeianNumber.trim()) {
-            mpsEl.textContent = meta.mpsBeianNumber.trim();
-            mpsEl.href = safeMpsUrl(meta.mpsBeianUrl);
-            mpsEl.hidden = false;
-            shown = true;
-          }
-          if (shown) bar.hidden = false;
+          var siteIcp = (typeof meta.siteIcpNumber === 'string' && meta.siteIcpNumber.trim())
+            ? meta.siteIcpNumber
+            : staticSiteIcp;
+          var mpsNo = (typeof meta.mpsBeianNumber === 'string' && meta.mpsBeianNumber.trim())
+            ? meta.mpsBeianNumber
+            : staticMps;
+          applyFooter(siteIcp, mpsNo, meta.mpsBeianUrl);
         })
         .catch(function () {});
     })();

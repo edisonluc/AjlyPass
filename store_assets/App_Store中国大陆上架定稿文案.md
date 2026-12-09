@@ -23,14 +23,14 @@
 ```text
 回家时，用 iPhone 打开已授权的房门和社区门禁。主动启动归家待命后，可从锁屏或灵动岛查看剩余时间。房源已接入智能表计时，还能查看最近一次抄表读数与每日用量。首次打开可先体验示例房源。
 ```
-*（共 95 字符）*
+*（共 94 字符）*
 
 ### 2. 关键词（Keywords，≤ 100 UTF-8 字节，无任何第三方商标及 Apple 商标）
 
 ```text
-蓝牙门锁,单元门,快捷指令,操作按钮,实时活动,水电表,用电记录,用水记录
+近场门锁,单元门,快捷指令,操作按钮,实时活动,水电表,用电记录,用水记录
 ```
-*（30 个汉字 × 3 + 7 个英文逗号 × 1 = **97 UTF-8 字节** ≤ 100 字节，不含任何第三方公寓品牌、门锁厂商商标或 Apple 设备商标）*
+*（30 个汉字 × 3 + 7 个英文逗号 × 1 = **97 UTF-8 字节** ≤ 100 字节，不含任何第三方公寓品牌、门锁厂商商标、Bluetooth SIG 文字商标或 Apple 设备商标）*
 
 ### 3. 应用描述（Description，≤ 4,000 字符）
 
@@ -81,9 +81,9 @@ Open authorized apartment doors and community gates on iPhone. Start Return-Home
 ### 2. Keywords (≤ 100 UTF-8 bytes, zero third-party trademarks)
 
 ```text
-smart lock,apartment,bluetooth key,community gate,utility meter,electricity,water usage,shortcuts
+smart lock,apartment,proximity key,community gate,utility meter,electricity,water usage,shortcuts
 ```
-*(97 UTF-8 bytes ≤ 100 bytes)*
+*(97 UTF-8 bytes ≤ 100 bytes, zero third-party / Bluetooth SIG / Apple wordmarks)*
 
 ### 3. Description (≤ 4,000 chars)
 

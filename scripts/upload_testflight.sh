@@ -1,7 +1,65 @@
 #!/bin/bash
 # 乐寓钥匙（LeYu Key）一键归档并上传 TestFlight / App Store Connect 脚本
-# 用法：./scripts/upload_testflight.sh
+# 用法：
+#   常规/海外/TestFlight 构建：./scripts/upload_testflight.sh
+#   中国大陆正式上架强校验构建：./scripts/upload_testflight.sh --cn （或设置 CN_RELEASE=1）
 set -euo pipefail
+
+CN_MODE="${CN_RELEASE:-0}"
+for arg in "$@"; do
+  case "$arg" in
+    --cn)
+      CN_MODE="1"
+      ;;
+    -h|--help)
+      echo "用法: $0 [--cn]"
+      echo "  --cn  启用中国大陆上架合规门禁（强制校验 APP_ICP_NUMBER 与 OFFICIAL_SITE_BASE_URL）"
+      exit 0
+      ;;
+    *)
+      echo "错误：未知参数 $arg（支持 --cn）" >&2
+      exit 1
+      ;;
+  esac
+done
+
+validate_cn_release_env() {
+  local icp="${APP_ICP_NUMBER:-}"
+  local site="${OFFICIAL_SITE_BASE_URL:-}"
+
+  if [ -z "$icp" ]; then
+    echo "错误（大陆上架门禁）：未设置 APP_ICP_NUMBER，禁止打包空备案号构建上传中国大陆区。" >&2
+    exit 1
+  fi
+  if [[ "$icp" != *ICP备* || "$icp" != *A ]]; then
+    echo "错误（大陆上架门禁）：APP_ICP_NUMBER（$icp）格式不合法，必须包含 'ICP备' 且以移动应用标识 'A' 结尾（如 粤ICP备2026000000号-1A）。" >&2
+    exit 1
+  fi
+  if [[ "$icp" == *XXXX* || "$icp" == *xxxx* ]]; then
+    echo "错误（大陆上架门禁）：APP_ICP_NUMBER（$icp）仍包含占位符 X，请填入管局正式批复编号。" >&2
+    exit 1
+  fi
+
+  if [ -z "$site" ]; then
+    echo "错误（大陆上架门禁）：未设置 OFFICIAL_SITE_BASE_URL，必须注入已备案的官方 HTTPS 站点域名。" >&2
+    exit 1
+  fi
+  local site_lower
+  site_lower="$(printf '%s' "$site" | tr '[:upper:]' '[:lower:]')"
+  if [[ ! "$site_lower" =~ ^https://[a-z0-9.-]+(:[0-9]+)?/?$ ]]; then
+    echo "错误（大陆上架门禁）：OFFICIAL_SITE_BASE_URL（$site）必须为纯 https:// 域名 Origin（无多余路径或参数）。" >&2
+    exit 1
+  fi
+  if [[ "$site_lower" == *example.com* || "$site_lower" == *localhost* ]]; then
+    echo "错误（大陆上架门禁）：OFFICIAL_SITE_BASE_URL（$site）包含占位或本地测试域名，请替换为本人实名备案域名。" >&2
+    exit 1
+  fi
+}
+
+if [ "$CN_MODE" = "1" ]; then
+  echo "已启用中国大陆上架强制合规校验（--cn / CN_RELEASE=1）..."
+  validate_cn_release_env
+fi
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"

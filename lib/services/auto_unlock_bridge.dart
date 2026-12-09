@@ -6,20 +6,23 @@ import 'package:ajly_pass/core/logger.dart';
 
 class AutoUnlockBridge {
   static const MethodChannel _ch = MethodChannel('com.luchong.smartstaykey/auto_unlock');
+  static const Map<String, dynamic> kDefaultStatus = {
+    'state': 'idle',
+    'remainingSec': 0,
+    'windowMinutes': 8,
+    'roomRssiThreshold': -66,
+    'lastRoomRssi': -99,
+    'probeCount': 0,
+    'hasRoomIosId': false,
+    'locationAuth': 'notDetermined',
+    'linkAppGateOpen': true,
+    'preferredGateId': '',
+    'preferredGateName': '单元门-大门',
+  };
   static final ValueNotifier<Map<String, dynamic>> status =
-      ValueNotifier<Map<String, dynamic>>({
-        'state': 'idle',
-        'remainingSec': 0,
-        'windowMinutes': 8,
-        'roomRssiThreshold': -66,
-        'lastRoomRssi': -99,
-        'probeCount': 0,
-        'hasRoomIosId': false,
-        'locationAuth': 'notDetermined',
-        'linkAppGateOpen': true,
-        'preferredGateId': '',
-        'preferredGateName': '单元门-大门',
-      });
+      ValueNotifier<Map<String, dynamic>>(
+        Map<String, dynamic>.from(kDefaultStatus),
+      );
 
   static final ValueNotifier<String> incomingUrl = ValueNotifier<String>('');
 
@@ -136,6 +139,22 @@ class AutoUnlockBridge {
       });
       if (res is Map) status.value = Map<String, dynamic>.from(res);
     } catch (_) {}
+  }
+
+  static Future<void> clearAllNativeData() async {
+    if (!isSupported) {
+      status.value = Map<String, dynamic>.from(kDefaultStatus);
+      incomingUrl.value = '';
+      return;
+    }
+    final res = await _ch
+        .invokeMethod<Object?>('clearAllNativeData')
+        .timeout(const Duration(seconds: 5));
+    if (res != true) {
+      throw StateError('iOS 原生缓存与待命状态未能确认清除');
+    }
+    status.value = Map<String, dynamic>.from(kDefaultStatus);
+    incomingUrl.value = '';
   }
 
   static bool shouldLinkThisGate(String doorId, String doorName) {

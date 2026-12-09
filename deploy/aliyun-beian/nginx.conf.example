@@ -7,6 +7,10 @@ server {
     listen [::]:80;
     server_name leyu.example.com;
 
+    # 80 端口 HTTP 跳转层同样彻底关闭访问日志与常规错误日志落盘，不留存任何访客 IP
+    access_log off;
+    error_log  /dev/null crit;
+
     # ACME / Let's Encrypt 证书续期验证目录（可选）
     location ^~ /.well-known/acme-challenge/ {
         root /var/www/leyu-site;
@@ -36,11 +40,11 @@ server {
     index index.html;
     charset utf-8;
 
-    # 严守“不收集任何个人数据”原则：关闭常规访问日志落盘，仅保留错误级别排障日志
+    # 443 HTTPS 层彻底关闭访问日志与常规错误日志落盘，严守“不收集、不留存任何客户端 IP 或访问记录”
     access_log off;
-    error_log  /var/log/nginx/leyu-error.log warn;
+    error_log  /dev/null crit;
 
-    # 基础安全响应头
+    # 父级基础安全响应头（注意：Nginx 子 location 一旦声明 add_header 会覆盖父级，故下方各子块均已显式补齐）
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
@@ -52,8 +56,11 @@ server {
             deny all;
         }
         default_type application/json;
-        add_header Cache-Control "public, max-age=300" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
         add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Cache-Control "public, max-age=300" always;
         try_files $uri =404;
     }
 
@@ -62,6 +69,10 @@ server {
         limit_except GET HEAD {
             deny all;
         }
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "no-referrer" always;
         add_header Cache-Control "public, max-age=600" always;
         try_files $uri $uri/ =404;
     }

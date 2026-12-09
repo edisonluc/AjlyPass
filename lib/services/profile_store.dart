@@ -10,6 +10,7 @@ import 'package:ajly_pass/core/logger.dart';
 import 'package:ajly_pass/core/theme.dart';
 import 'package:ajly_pass/core/utils.dart';
 import 'package:ajly_pass/services/auto_unlock_bridge.dart';
+import 'package:ajly_pass/services/compliance_service.dart';
 
 const String kDemoToken = 'DEMO_MODE_TOKEN';
 const Set<String> _kDemoAliases = {
@@ -77,32 +78,40 @@ Future<String> activateDemoProfile() async {
   return '已载入示例房源';
 }
 
+abstract final class ProfileStore {
+  static Future<void> clearAllData() => clearAllLocalData();
+}
+
 Future<void> clearAllLocalData() async {
-  await AutoUnlockBridge.stopAndSleep();
-  profiles.clear();
-  activeProfile = '';
-  _cfg.clear();
-  gLogs.value = [];
   final p = await SharedPreferences.getInstance();
   await p.remove('profiles_v2');
   await p.remove('active_profile');
   await p.remove('gate_ios_ids_v1');
   await p.remove('cached_wx_app_id');
-  _cachedWxAppId = '';
   for (final k in kAllCfgKeys) {
     await p.remove('cfg_$k');
   }
   await p.remove('custom_token');
   await p.remove('hide_location_details');
   await p.remove('ns_theme_mode');
+  await p.remove('compliance_public_meta_v1');
   for (final k in p.getKeys().toList()) {
     if (k.startsWith('meter_daily_snapshots_v1')) {
       await p.remove(k);
     }
   }
+
+  // 必须等待 iOS 原生端确认停止待命、销毁 Live Activity 并清空 UserDefaults 全部残留
+  await AutoUnlockBridge.clearAllNativeData();
+
+  profiles.clear();
+  activeProfile = '';
+  _cfg.clear();
+  _cachedWxAppId = '';
+  gLogs.value = [];
   await LocationPrivacy.load();
   await loadThemePref();
-  await AutoUnlockBridge.syncProfile('{}', '');
+  await ComplianceService.loadCache();
   homeRefresh.value++;
   gateRefreshReq.value++;
   meterRefreshReq.value++;

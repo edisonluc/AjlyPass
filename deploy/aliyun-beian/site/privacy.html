@@ -43,10 +43,7 @@
       border-radius: 20px;
       padding: 32px 28px;
     }
-    .top-nav {
-      font-size: 13px;
-      margin-bottom: 14px;
-    }
+    .top-nav { font-size: 13px; margin-bottom: 14px; }
     h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.02em; }
     .meta { color: var(--muted); font-size: 13px; margin-bottom: 22px; }
     h2 { font-size: 17px; margin: 24px 0 8px; }
@@ -78,7 +75,7 @@
     <h1>乐寓钥匙（LeYu Key）隐私政策</h1>
     <div class="meta">生效日期：2026 年 11 月 30 日 · 最近修订：2026 年 12 月 9 日</div>
 
-    <p>感谢您使用「乐寓钥匙（LeYu Key）」。我们高度重视您的个人隐私与数据安全。本隐私政策如实说明本应用的数据存储位置、网络通信对象、系统权限用途与本地数据清理范围。</p>
+    <p>感谢您使用「乐寓钥匙（LeYu Key）」。我们高度重视您的个人隐私与数据安全。本隐私政策如实说明本应用的数据存储位置、网络通信对象、系统权限触发边界与本地数据清理范围。</p>
 
     <h2>一、本机沙盒存储与开发者零收集原则</h2>
     <ul>
@@ -88,19 +85,20 @@
 
     <h2>二、与第三方房源服务平台的直接通信说明</h2>
     <ul>
-      <li>当您主动执行开锁、开启社区公区门禁、校验绑定房源或刷新水电表读数时，<strong>您的 iPhone 会携带本机保存的住户授权凭证与房源标识，直接向对应的第三方房源服务平台发起 HTTPS 请求</strong>，以实时核验您的在租住户权限并获取一次性门锁指令、门禁列表或表计抄表读数。</li>
+      <li>在您已绑定房源后打开首页自动刷新一次门锁状态与电量信息时，以及您主动执行开锁、开启社区公区门禁、校验绑定房源或刷新水电表读数时，<strong>您的 iPhone 会携带本机保存的住户授权凭证与房源标识，直接向对应的第三方房源服务平台发起 HTTPS 请求</strong>，以实时核验您的在租住户权限并获取门锁详情、一次性开门指令、门禁列表或表计抄表读数。</li>
       <li>上述网络通信由您的手机与对应第三方房源服务平台直接完成，不经过任何开发者中转服务器；第三方房源服务平台对其服务端数据的处理适用其各自的隐私政策。</li>
     </ul>
 
-    <h2>三、官方合规与技术支持站点的匿名访问</h2>
+    <h2>三、官方合规与技术支持站点的匿名访问与零日志策略</h2>
     <ul>
-      <li>若客户端配置了官方合规与技术支持站点，应用仅通过纯匿名 <code>GET</code> 请求获取公开的 ICP 备案信息、隐私政策链接、技术支持入口与版本公告（<code>/api/v1/app-meta.json</code>）。</li>
-      <li>该请求<strong>绝不携带或上传任何住户通行凭证、房源标识、住址或设备唯一标识符</strong>；离线或请求超时将自动静默降级，不影响任何开门流程。</li>
+      <li>若客户端配置了官方合规与技术支持站点，应用仅通过禁止跨域重定向的纯匿名 <code>GET</code> 请求获取公开的 APP 备案信息、隐私政策链接、技术支持入口与版本公告（<code>/api/v1/app-meta.json</code>）。</li>
+      <li>该请求<strong>绝不携带或上传任何住户通行凭证、房源标识、住址或设备唯一标识符</strong>。</li>
+      <li>官方静态合规站点服务端已<strong>关闭全部 HTTP 与 HTTPS 访问日志（<code>access_log off</code>），不留存任何客户端 IP 地址或访问记录</strong>；离线或请求超时将自动静默降级，不影响任何开门流程。</li>
     </ul>
 
     <h2>四、系统权限用途与零第三方追踪声明</h2>
     <ul>
-      <li><strong>蓝牙权限（Bluetooth）</strong>：仅在您点击开锁、运行快捷指令或主动启动限时「归家待命」时段内，扫描并连接您已获授权的智能房门锁与社区门禁设备；日常保持零扫描休眠态。</li>
+      <li><strong>蓝牙权限（Bluetooth）</strong>：用于您点击开锁、运行快捷指令或主动启动限时「归家待命」时段内，扫描并连接您已获授权的智能房门锁与社区门禁设备；此外，当已绑定房源尚未缓存本机 iOS 蓝牙外设标识（UUID）时，前台打开首页会执行一次约 4 秒的短时蓝牙预扫描以补齐直连缓存，其余日常时段保持零扫描休眠态。</li>
       <li><strong>实时活动与灵动岛（Live Activities）</strong>：仅在主动启动的归家待命期间由本机计时器显示剩余时间（不使用远程推送令牌），锁屏与灵动岛自动隐去具体楼栋与门牌号。</li>
       <li><strong>本地通知权限（Notifications，可选）</strong>：仅用于发送归家待命状态变化的本地通知提醒。</li>
       <li><strong>剪贴板读取（仅用户主动触发）</strong>：仅在您点击设置页「从剪贴板绑定钥匙」按钮时读取一次剪贴板内容以解析凭证，绝不在后台静默读取剪贴板。</li>
@@ -108,7 +106,7 @@
     </ul>
 
     <h2>五、「清除全部本地数据」的作用范围</h2>
-    <p>您可随时在应用内「设置与通行凭证 ➔ 清除全部本地数据」一键执行清理：<strong>该操作将立即停止归家待命，并彻底清空本机沙盒内的通行凭证、房源档案、门禁蓝牙配对缓存、界面偏好设置与本地诊断日志</strong>（直接卸载本应用同样会由 iOS 系统彻底销毁本机沙盒数据）。此操作仅清理您手机本地保存的数据，<strong>不影响房源运营方在其平台上管理的租约状态与通行权限</strong>。</p>
+    <p>您可随时在应用内「设置与通行凭证 ➔ 清除全部本地数据」一键执行清理：<strong>该操作将立即停止归家待命与锁屏实时活动、取消在途请求，并同步彻底清空本机 Flutter 与 iOS 原生沙盒（<code>SharedPreferences</code> / <code>UserDefaults</code>）内的全部通行凭证、房源档案、门禁缓存与蓝牙配对标识、归家待命偏好设置及本地诊断日志</strong>（直接卸载本应用同样会由 iOS 系统彻底销毁本机沙盒数据）。此操作仅清理您手机本地保存的数据，<strong>不影响房源运营方在其平台上管理的租约状态与通行权限</strong>。</p>
 
     <h2>六、独立工具声明与联系方式</h2>
     <p>本应用为面向兼容公寓在租住户的独立辅助管理工具，与任何公寓租赁运营方、物业公司或门锁制造商无隶属、合作或官方授权关系。如有任何隐私相关疑问或反馈，请联系：<a href="mailto:luchong1999@outlook.com">luchong1999@outlook.com</a>。</p>
@@ -128,26 +126,27 @@
 
     <h2>2. Direct Requests to Third-Party Property Service Platforms</h2>
     <ul>
-      <li>When you actively unlock a room door, open a community gate, bind a residence, or refresh utility meter readings, <strong>your iPhone sends direct HTTPS requests containing your locally stored resident authorization credentials and unit identifiers to the corresponding third-party property service platform</strong> to verify your resident permissions and obtain lock commands, gate lists, or meter readings.</li>
+      <li>When you open the Home screen with an already-bound residence (which refreshes lock status and battery level once), or when you actively unlock a room door, open a community gate, bind a residence, or refresh utility meter readings, <strong>your iPhone sends direct HTTPS requests containing your locally stored resident authorization credentials and unit identifiers to the corresponding third-party property service platform</strong> to verify your resident permissions and obtain lock details, one-time lock commands, gate lists, or meter readings.</li>
       <li>These communications occur directly between your iPhone and the third-party property service platform without passing through any developer server; the property platform's processing of service requests is governed by its own privacy policy.</li>
     </ul>
 
-    <h2>3. Anonymous Public Metadata from Official Compliance Site</h2>
+    <h2>3. Anonymous Public Metadata &amp; Zero-Log Official Compliance Site</h2>
     <ul>
-      <li>When an official compliance and support website is configured, the client performs only an anonymous <code>GET</code> request to retrieve public ICP filing metadata, privacy policy links, support links, and release notices (<code>/api/v1/app-meta.json</code>).</li>
-      <li><strong>No resident credentials, unit identifiers, addresses, or device identifiers are ever attached or uploaded</strong>. Offline or timed-out requests degrade silently without blocking door access.</li>
+      <li>When an official compliance and support website is configured, the client performs only a non-redirecting, strictly anonymous <code>GET</code> request to retrieve public APP ICP filing metadata, privacy policy links, support links, and release notices (<code>/api/v1/app-meta.json</code>).</li>
+      <li><strong>No resident credentials, unit identifiers, addresses, or device identifiers are ever attached or uploaded</strong>.</li>
+      <li>All HTTP and HTTPS access logs on the official static compliance server are disabled (<code>access_log off</code>), so <strong>no client IP addresses or access records are retained</strong>. Offline or timed-out requests degrade silently without blocking door access.</li>
     </ul>
 
     <h2>4. System Permissions &amp; Zero Third-Party Tracking</h2>
     <ul>
-      <li><strong>Bluetooth</strong>: Used solely when you tap Unlock, run an App Shortcut, or explicitly start a time-bounded Return-Home standby window to communicate with authorized smart door locks and community gates; remains idle with zero background scanning otherwise.</li>
+      <li><strong>Bluetooth</strong>: Used when you tap Unlock, run an App Shortcut, or explicitly start a time-bounded Return-Home standby window to communicate with authorized smart door locks and community gates; additionally, when a bound residence does not yet have a cached iOS Bluetooth peripheral UUID on this device, opening the Home screen in the foreground performs a brief (~4-second) Bluetooth pre-scan to cache the peripheral identifier. Otherwise, the app remains idle with zero background scanning.</li>
       <li><strong>Live Activities &amp; Dynamic Island</strong>: Driven purely on-device (<code>pushType: nil</code>) during active Return-Home standby, omitting building and room numbers on the Lock Screen.</li>
       <li><strong>Notifications (Optional) &amp; Clipboard</strong>: Local notifications are used only for Return-Home status alerts; the clipboard is read once only when you tap <em>Bind from Clipboard</em> and is never accessed silently in the background.</li>
       <li><strong>Zero Tracking</strong>: No advertising SDKs, no third-party analytics SDKs, and no IDFA or cross-app tracking.</li>
     </ul>
 
     <h2>5. Scope of "Clear All Local Data"</h2>
-    <p>You can tap <em>Settings &amp; Credentials → Clear All Local Data</em> at any time to immediately stop Return-Home standby and <strong>permanently erase all credentials, unit profiles, gate Bluetooth pairing caches, app preferences, and diagnostic logs stored in your iPhone's local sandbox</strong> (uninstalling the app likewise destroys the entire local sandbox via iOS). Clearing local data affects only this device and <strong>does not alter, revoke, or affect lease permissions managed by your property operator</strong>.</p>
+    <p>You can tap <em>Settings &amp; Credentials → Clear All Local Data</em> at any time to immediately stop Return-Home standby and Live Activities, cancel in-flight requests, and <strong>synchronously erase all credentials, unit profiles, gate caches, Bluetooth pairing UUIDs, Return-Home preferences, and diagnostic logs across both Flutter and native iOS <code>UserDefaults</code> in your iPhone's local sandbox</strong> (uninstalling the app likewise destroys the entire local sandbox via iOS). Clearing local data affects only this device and <strong>does not alter, revoke, or affect lease permissions managed by your property operator</strong>.</p>
 
     <h2>6. Independent Tool Notice &amp; Contact Us</h2>
     <p>LeYu Key is an independent utility built for authorized residents of compatible apartments and is not affiliated with, endorsed by, or sponsored by any property operator or lock manufacturer. For questions or privacy inquiries, contact: <a href="mailto:luchong1999@outlook.com">luchong1999@outlook.com</a>.</p>
@@ -156,54 +155,57 @@
   <footer class="beian-footer">
     <div>乐寓钥匙（LeYu Key） · <a href="./index.html">官方主页</a> · <a href="./support.html">技术支持</a></div>
     <div class="beian-links" id="beian-bar" hidden>
-      <a id="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
-      <a id="mps-link" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
+      <a id="icp-link" data-static-site-icp="" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
+      <a id="mps-link" data-static-mps="" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
     </div>
   </footer>
 
   <script>
     (function () {
-      function safeMiitUrl(raw) {
-        try {
-          var u = new URL(raw);
-          var h = u.hostname.toLowerCase();
-          if (u.protocol === 'https:' && (h === 'beian.miit.gov.cn' || h.endsWith('.miit.gov.cn'))) {
-            return u.toString();
+      var bar = document.getElementById('beian-bar');
+      var icpEl = document.getElementById('icp-link');
+      var mpsEl = document.getElementById('mps-link');
+
+      function applyFooter(siteIcp, mpsNo, mpsUrl) {
+        var shown = false;
+        if (typeof siteIcp === 'string' && siteIcp.trim()) {
+          icpEl.textContent = siteIcp.trim();
+          icpEl.href = 'https://beian.miit.gov.cn/';
+          icpEl.hidden = false;
+          shown = true;
+        }
+        if (typeof mpsNo === 'string' && mpsNo.trim()) {
+          mpsEl.textContent = mpsNo.trim();
+          try {
+            var u = new URL(mpsUrl || 'https://beian.mps.gov.cn/');
+            var h = u.hostname.toLowerCase();
+            mpsEl.href = (u.protocol === 'https:' && (h === 'beian.mps.gov.cn' || h.endsWith('.mps.gov.cn')))
+              ? u.toString()
+              : 'https://beian.mps.gov.cn/';
+          } catch (_) {
+            mpsEl.href = 'https://beian.mps.gov.cn/';
           }
-        } catch (_) {}
-        return 'https://beian.miit.gov.cn/';
+          mpsEl.hidden = false;
+          shown = true;
+        }
+        if (shown) bar.hidden = false;
       }
-      function safeMpsUrl(raw) {
-        try {
-          var u = new URL(raw);
-          var h = u.hostname.toLowerCase();
-          if (u.protocol === 'https:' && (h === 'beian.mps.gov.cn' || h.endsWith('.mps.gov.cn'))) {
-            return u.toString();
-          }
-        } catch (_) {}
-        return 'https://beian.mps.gov.cn/';
-      }
-      fetch('./api/v1/app-meta.json', { cache: 'no-cache' })
+
+      var staticSiteIcp = icpEl.getAttribute('data-static-site-icp') || icpEl.textContent || '';
+      var staticMps = mpsEl.getAttribute('data-static-mps') || mpsEl.textContent || '';
+      applyFooter(staticSiteIcp, staticMps, 'https://beian.mps.gov.cn/');
+
+      fetch('./api/v1/app-meta.json', { cache: 'no-cache', credentials: 'omit' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (meta) {
           if (!meta || typeof meta !== 'object') return;
-          var bar = document.getElementById('beian-bar');
-          var icpEl = document.getElementById('icp-link');
-          var mpsEl = document.getElementById('mps-link');
-          var shown = false;
-          if (typeof meta.icpNumber === 'string' && meta.icpNumber.trim()) {
-            icpEl.textContent = 'ICP 备案号：' + meta.icpNumber.trim();
-            icpEl.href = safeMiitUrl(meta.icpUrl);
-            icpEl.hidden = false;
-            shown = true;
-          }
-          if (typeof meta.mpsBeianNumber === 'string' && meta.mpsBeianNumber.trim()) {
-            mpsEl.textContent = meta.mpsBeianNumber.trim();
-            mpsEl.href = safeMpsUrl(meta.mpsBeianUrl);
-            mpsEl.hidden = false;
-            shown = true;
-          }
-          if (shown) bar.hidden = false;
+          var siteIcp = (typeof meta.siteIcpNumber === 'string' && meta.siteIcpNumber.trim())
+            ? meta.siteIcpNumber
+            : staticSiteIcp;
+          var mpsNo = (typeof meta.mpsBeianNumber === 'string' && meta.mpsBeianNumber.trim())
+            ? meta.mpsBeianNumber
+            : staticMps;
+          applyFooter(siteIcp, mpsNo, meta.mpsBeianUrl);
         })
         .catch(function () {});
     })();

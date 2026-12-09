@@ -99,7 +99,7 @@
     <h2>二、授权失效与异常处理方式</h2>
     <ul>
       <li><strong>通行凭证过期或失效</strong>：当房源平台会话过期、更换登录状态或租约变更时，接口会提示「通行授权凭证已过期」。请确认您仍在有效租期内，获取本人最新通行凭证后在「设置与通行凭证」页面重新粘贴绑定；重新绑定会自动保留本机已配对的门锁蓝牙缓存。</li>
-      <li><strong>退租或不再使用</strong>：租约结束后，房源运营方会自动收回对应门锁与门禁权限。您也可在「设置与通行凭证 ➔ 清除全部本地数据」一键清空本机沙盒保存的所有凭证、门禁缓存、偏好设置与诊断日志。</li>
+      <li><strong>退租或不再使用</strong>：租约结束后，房源运营方会自动收回对应门锁与门禁权限。您也可在「设置与通行凭证 ➔ 清除全部本地数据」一键清空本机 Flutter 与原生沙盒保存的所有凭证、门禁缓存、归家偏好与诊断日志。</li>
       <li><strong>门锁硬件亏电或蓝牙无法连接</strong>：请确认 iPhone 系统蓝牙已开启并已授予乐寓钥匙蓝牙权限，同时靠近门锁 1～2 米内重试；若门锁本身电池耗尽或网关离线，请使用备用开门方式并联系您所在公寓的物业管家维护硬件。</li>
     </ul>
 
@@ -107,7 +107,7 @@
 
     <div class="faq-item">
       <p><strong>Q1：首次使用「归家待命」前需要做什么准备？</strong></p>
-      <p>A：绑定本人有效凭证后，请先站在房门旁手动点击一次首页「开锁」按钮，完成 iOS 蓝牙外设配对缓存。此后当您主动启动「归家待命」（或在支持操作按钮的 iPhone 上将「归家通行」快捷指令绑定至操作按钮）时，手机即可在设定时段内感应已绑定的房门。</p>
+      <p>A：绑定本人有效凭证后，请先站在房门旁手动点击一次首页「开锁」按钮（或在前台靠近门锁打开一次首页），完成 iOS 蓝牙外设配对缓存。此后当您主动启动「归家待命」（或在支持操作按钮的 iPhone 上将「归家通行」快捷指令绑定至操作按钮）时，手机即可在设定时段内感应已绑定的房门。</p>
     </div>
 
     <div class="faq-item">
@@ -117,7 +117,7 @@
 
     <div class="faq-item">
       <p><strong>Q3：「隐藏地点」开关和「清除全部本地数据」有什么区别？</strong></p>
-      <p>A：开启「隐藏地点」后，界面与诊断日志中的楼栋、房号、门禁名称及表计编号会即时替换为通用称呼，方便在公共场合防窥或截图排障，关闭开关即可恢复显示；点击「清除全部本地数据」则会彻底销毁本机沙盒内的所有通行凭证、门禁配对缓存、偏好设置与诊断日志（不影响房源平台侧的租约权限）。</p>
+      <p>A：开启「隐藏地点」后，界面与诊断日志中的楼栋、房号、门禁名称及表计编号会即时替换为通用称呼，方便在公共场合防窥或截图排障，关闭开关即可恢复显示；点击「清除全部本地数据」则会同步停止待命与实时活动，并彻底销毁本机 Flutter 与 iOS 原生沙盒内的全部通行凭证、门禁缓存、配对标识、偏好设置与诊断日志（不影响房源平台侧的租约权限）。</p>
     </div>
 
     <h2>四、联系我们（Contact Support）</h2>
@@ -131,54 +131,57 @@
   <footer class="beian-footer">
     <div>乐寓钥匙（LeYu Key） · <a href="./index.html">官方主页</a> · <a href="./privacy.html">隐私政策</a></div>
     <div class="beian-links" id="beian-bar" hidden>
-      <a id="icp-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
-      <a id="mps-link" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
+      <a id="icp-link" data-static-site-icp="" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
+      <a id="mps-link" data-static-mps="" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer" hidden></a>
     </div>
   </footer>
 
   <script>
     (function () {
-      function safeMiitUrl(raw) {
-        try {
-          var u = new URL(raw);
-          var h = u.hostname.toLowerCase();
-          if (u.protocol === 'https:' && (h === 'beian.miit.gov.cn' || h.endsWith('.miit.gov.cn'))) {
-            return u.toString();
+      var bar = document.getElementById('beian-bar');
+      var icpEl = document.getElementById('icp-link');
+      var mpsEl = document.getElementById('mps-link');
+
+      function applyFooter(siteIcp, mpsNo, mpsUrl) {
+        var shown = false;
+        if (typeof siteIcp === 'string' && siteIcp.trim()) {
+          icpEl.textContent = siteIcp.trim();
+          icpEl.href = 'https://beian.miit.gov.cn/';
+          icpEl.hidden = false;
+          shown = true;
+        }
+        if (typeof mpsNo === 'string' && mpsNo.trim()) {
+          mpsEl.textContent = mpsNo.trim();
+          try {
+            var u = new URL(mpsUrl || 'https://beian.mps.gov.cn/');
+            var h = u.hostname.toLowerCase();
+            mpsEl.href = (u.protocol === 'https:' && (h === 'beian.mps.gov.cn' || h.endsWith('.mps.gov.cn')))
+              ? u.toString()
+              : 'https://beian.mps.gov.cn/';
+          } catch (_) {
+            mpsEl.href = 'https://beian.mps.gov.cn/';
           }
-        } catch (_) {}
-        return 'https://beian.miit.gov.cn/';
+          mpsEl.hidden = false;
+          shown = true;
+        }
+        if (shown) bar.hidden = false;
       }
-      function safeMpsUrl(raw) {
-        try {
-          var u = new URL(raw);
-          var h = u.hostname.toLowerCase();
-          if (u.protocol === 'https:' && (h === 'beian.mps.gov.cn' || h.endsWith('.mps.gov.cn'))) {
-            return u.toString();
-          }
-        } catch (_) {}
-        return 'https://beian.mps.gov.cn/';
-      }
-      fetch('./api/v1/app-meta.json', { cache: 'no-cache' })
+
+      var staticSiteIcp = icpEl.getAttribute('data-static-site-icp') || icpEl.textContent || '';
+      var staticMps = mpsEl.getAttribute('data-static-mps') || mpsEl.textContent || '';
+      applyFooter(staticSiteIcp, staticMps, 'https://beian.mps.gov.cn/');
+
+      fetch('./api/v1/app-meta.json', { cache: 'no-cache', credentials: 'omit' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (meta) {
           if (!meta || typeof meta !== 'object') return;
-          var bar = document.getElementById('beian-bar');
-          var icpEl = document.getElementById('icp-link');
-          var mpsEl = document.getElementById('mps-link');
-          var shown = false;
-          if (typeof meta.icpNumber === 'string' && meta.icpNumber.trim()) {
-            icpEl.textContent = 'ICP 备案号：' + meta.icpNumber.trim();
-            icpEl.href = safeMiitUrl(meta.icpUrl);
-            icpEl.hidden = false;
-            shown = true;
-          }
-          if (typeof meta.mpsBeianNumber === 'string' && meta.mpsBeianNumber.trim()) {
-            mpsEl.textContent = meta.mpsBeianNumber.trim();
-            mpsEl.href = safeMpsUrl(meta.mpsBeianUrl);
-            mpsEl.hidden = false;
-            shown = true;
-          }
-          if (shown) bar.hidden = false;
+          var siteIcp = (typeof meta.siteIcpNumber === 'string' && meta.siteIcpNumber.trim())
+            ? meta.siteIcpNumber
+            : staticSiteIcp;
+          var mpsNo = (typeof meta.mpsBeianNumber === 'string' && meta.mpsBeianNumber.trim())
+            ? meta.mpsBeianNumber
+            : staticMps;
+          applyFooter(siteIcp, mpsNo, meta.mpsBeianUrl);
         })
         .catch(function () {});
     })();

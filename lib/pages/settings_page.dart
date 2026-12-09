@@ -53,6 +53,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _tokenCtrl = TextEditingController(
       text: rawTok == kDemoToken ? '' : rawTok,
     );
+    unawaited(ComplianceService.loadAppVersion());
     unawaited(ComplianceService.refresh());
   }
 
@@ -145,7 +146,14 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (ok != true) return;
-    await clearAllLocalData();
+    try {
+      await ProfileStore.clearAllData();
+    } catch (_) {
+      if (mounted) {
+        showNsToast(context, '本地数据未能完全清除，请稍后重试');
+      }
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _current = '';
@@ -910,12 +918,16 @@ class _SettingsPageState extends State<SettingsPage> {
                           Center(
                             child: Column(
                               children: [
-                                Text(
-                                  '$kAppDisplayName（LeYu Key） v$kAppDisplayVersion',
-                                  style: TextStyle(
-                                    color: p.muted,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w500,
+                                ValueListenableBuilder<String>(
+                                  valueListenable:
+                                      ComplianceService.appVersionNotifier,
+                                  builder: (context, ver, _) => Text(
+                                    '$kAppDisplayName（LeYu Key） v$ver',
+                                    style: TextStyle(
+                                      color: p.muted,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
                                 if (meta.hasIcp) ...[

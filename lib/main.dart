@@ -16,6 +16,7 @@ Future<void> main() async {
     loadProfiles(),
     LocationPrivacy.load(),
     ComplianceService.loadCache(),
+    ComplianceService.loadAppVersion(),
   ]);
   AutoUnlockBridge.init();
   unawaited(ComplianceService.refresh());

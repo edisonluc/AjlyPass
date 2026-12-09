@@ -27,13 +27,16 @@ import UserNotifications
       name: "com.luchong.smartstaykey/system",
       binaryMessenger: messenger
     )
-    channel.setMethodCallHandler { [weak self] call, result in
-      self?.handleSystemMethodCall(call, result: result)
+    channel.setMethodCallHandler { call, result in
+      Self.handleSystemMethodCall(call, result: result)
     }
     systemChannel = channel
   }
 
-  private func handleSystemMethodCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+  private static func handleSystemMethodCall(
+    _ call: FlutterMethodCall,
+    result: @escaping FlutterResult
+  ) {
     switch call.method {
     case "openExternalUrl":
       let rawUrl: String?
@@ -49,8 +52,9 @@ import UserNotifications
       guard let trimmed = rawUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
             !trimmed.isEmpty,
             let components = URLComponents(string: trimmed),
-            let scheme = components.scheme?.lowercased(),
-            (scheme == "https" || scheme == "http"),
+            components.scheme?.lowercased() == "https",
+            components.user == nil,
+            components.password == nil,
             let host = components.host,
             !host.isEmpty,
             let url = components.url else {
@@ -58,11 +62,28 @@ import UserNotifications
         return
       }
 
-      DispatchQueue.main.async {
+      let openBlock = {
         UIApplication.shared.open(url, options: [:]) { opened in
           result(opened)
         }
       }
+      if Thread.isMainThread {
+        openBlock()
+      } else {
+        DispatchQueue.main.async(execute: openBlock)
+      }
+
+    case "getAppVersion":
+      let info = Bundle.main.infoDictionary
+      let version = (info?["CFBundleShortVersionString"] as? String)?
+        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      let build = (info?["CFBundleVersion"] as? String)?
+        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      result([
+        "version": version,
+        "build": build,
+      ])
+
     default:
       result(FlutterMethodNotImplemented)
     }

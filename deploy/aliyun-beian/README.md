@@ -63,6 +63,8 @@ sudo chmod -R 755 /var/www/leyu-site
   "englishName": "LeYu Key",
   "bundleId": "com.luchong.smartstaykey",
   "latestVersion": "1.0.2",
+  "appIcpNumber": "粤ICP备2026XXXXXX号-1A",
+  "siteIcpNumber": "粤ICP备2026XXXXXX号-1",
   "icpNumber": "粤ICP备2026XXXXXX号-1A",
   "icpUrl": "https://beian.miit.gov.cn/",
   "mpsBeianNumber": "",
@@ -74,7 +76,9 @@ sudo chmod -R 755 /var/www/leyu-site
 }
 ```
 
-> 说明：当 `icpNumber` 为空字符串 `""` 时，网页底部与客户端均自动隐藏未获批备案栏；管局批复后填入完整编号（注意 APP 备案号保留末尾的 `-1A` 等服务序号，网站备案号按批复填写），三个网页底部与客户端将自动渲染可点击的工信部备案查询链接。
+> **重要区分（工信部备案展示规范）**：
+> - `appIcpNumber`（及兼容字段 `icpNumber`）：填写 **移动应用 APP 备案号**（末尾带 `A`，如 `粤ICP备2026XXXXXX号-1A`），仅供 iOS 客户端读取并在设置页、法律页展示；
+> - `siteIcpNumber`：填写 **网站备案号**（末尾无 `A`，如 `粤ICP备2026XXXXXX号-1`；若该域名仅做纯 APP 接口备案而未办网站备案则保持 `""`），供 `index.html` / `privacy.html` / `support.html` 页脚展示（亦可直接在 HTML 页脚 `<a id="icp-link" data-static-site-icp="...">` 静态写入）。
 
 ### 2. 配置 TLS 证书与 Nginx
 
@@ -104,8 +108,10 @@ curl -I https://leyu.example.com/support.html
 ```bash
 APP_ICP_NUMBER="粤ICP备2026XXXXXX号-1A" \
 OFFICIAL_SITE_BASE_URL="https://leyu.example.com" \
-./scripts/upload_testflight.sh
+./scripts/upload_testflight.sh --cn
 ```
+
+> 说明：`--cn`（或 `CN_RELEASE=1`）会启用中国大陆上架强制门禁校验，自动拦截未设置 `APP_ICP_NUMBER`、未以 `A` 结尾、残留 `XXXX` 占位符或仍使用 `example.com` 占位域名的误打包操作。
 
 随后完成以下上架闭环：
 1. **App Store Connect → 综合 → App 合规**：填入完整 APP ICP 备案号，并按实填写「人工智能生成或合成内容」与「安全评估」两项中国大陆声明。
