@@ -38,8 +38,67 @@ enum RoomProximityAction: Equatable {
       return .trackConnected(interval: (near || rssi == nil) ? 0.25 : 0.45)
     }
     if near { return .trackConnected(interval: 0.20) }
-    if rssi == nil && hotStandby { return .awaitNextSample }
+    if hotStandby { return .awaitNextSample }
     return .pauseForeground
+  }
+}
+
+/// No timer can run while iOS suspends the app. Keep one BLE read pending
+/// when time is short, but bound consecutive reads even if callbacks are fast.
+struct RoomPolling {
+  enum Action: Equatable { case wait, readNow, reconnect }
+  private var immediateReads = 0
+  private var previousSampleNear = false
+
+  mutating func proximity(rssi: Int?, threshold: Int, nearThreshold: Int, background: Bool) -> RoomProximityAction {
+    defer { previousSampleNear = rssi.map { $0 >= nearThreshold } ?? false }
+    return RoomProximityAction.next(rssi: rssi, threshold: threshold, nearThreshold: nearThreshold,
+                                    background: background, hotStandby: previousSampleNear)
+  }
+
+  mutating func next(interval: TimeInterval, backgroundTime: TimeInterval?) -> Action {
+    guard let backgroundTime, backgroundTime <= interval + 0.5 else {
+      immediateReads = 0
+      return .wait
+    }
+    guard immediateReads < 3 else { return .reconnect }
+    immediateReads += 1
+    return .readNow
+  }
+}
+
+struct RoomHandshake {
+  enum Phase { case idle, services, characteristics, subscribing, ready, closing }
+  enum Recovery { case retry, reconnect, stop }
+  var phase: Phase = .idle
+  private var retried = false
+
+  mutating func begin() -> Bool {
+    guard phase == .idle else { return false }
+    phase = .services
+    return true
+  }
+
+  mutating func failed(sentPacket: Bool) -> Recovery {
+    if sentPacket || retried {
+      phase = .closing
+      return sentPacket ? .stop : .reconnect
+    }
+    phase = .idle
+    retried = true
+    return .retry
+  }
+}
+
+enum RoomCommandResult {
+  case packets([[UInt8]]), temporaryFailure, rejected, expired
+
+  static func failure(httpStatus: Int, code: Int) -> Self {
+    if httpStatus == 401 || code == 401 || code == 402 { return .expired }
+    if httpStatus == 0 || httpStatus == 408 || (500...599).contains(httpStatus) {
+      return .temporaryFailure
+    }
+    return .rejected
   }
 }
 
@@ -127,8 +186,10 @@ final class AutoUnlockManager: NSObject {
   private var roomWriteCh: CBCharacteristic?
   private var roomNotifyCh: CBCharacteristic?
   private var roomNotifyReadyAt: Date?
-  private var roomServicesReady = false
-  private var roomServicesDiscovering = false
+  private var roomHandshake = RoomHandshake()
+  private var roomServicesReady: Bool { roomHandshake.phase == .ready }
+  private var handshakeTimer: Timer?
+  private var roomPolling = RoomPolling()
   private var isHotStandby = false
   private var isLiveActivityNear = false
   private var hotStandbyStartedAt: Date = .distantPast
@@ -144,7 +205,7 @@ final class AutoUnlockManager: NSObject {
   private var prefetchedAt: Date = .distantPast
   private var commandRequestID: UUID?
   private var commandRequest: URLSessionDataTask?
-  private var pendingCommandWaiters: [([[UInt8]]?) -> Void] = []
+  private var pendingCommandWaiters: [(RoomCommandResult) -> Void] = []
 
   // 纯内存网络会话（规避锁屏文件保护与 SQLite URLCache 锁阻塞，兼容低电量/省流模式）
   private lazy var httpSession: URLSession = {
@@ -908,15 +969,9 @@ final class AutoUnlockManager: NSObject {
     probeScheduleTimer = nil
     hotRssiPollTimer?.invalidate()
     hotRssiPollTimer = nil
-    singleProbeGuardTimer?.invalidate()
-    singleProbeGuardTimer = nil
-
     if state == .returningHome && Date() < deadlineAt && !manualSuspended && !isDemoProfile() {
-      if let p = roomPeripheral, p.state == .connected {
-        log("后台保活时间片到期，切换为硬件级蓝牙重连等待")
-        intentionalProbePause = false
-        cancelRoomBleOnly(clearPeripheralRef: false)
-      } else {
+      // Preserve a warm link. A pending read can still deliver a doorstep sample.
+      if singleProbeGuardTimer == nil {
         fireSingleRoomProbe()
       }
     } else if state != .idle && state != .unlockingRoom {
@@ -993,10 +1048,41 @@ final class AutoUnlockManager: NSObject {
   }
 
   private func discoverRoomServicesIfNeeded(_ peripheral: CBPeripheral) {
-    guard !roomServicesReady, !roomServicesDiscovering,
-          peripheral === roomPeripheral, peripheral.state == .connected else { return }
-    roomServicesDiscovering = true
+    guard peripheral === roomPeripheral, peripheral.state == .connected,
+          state != .idle, !sentRoomPacket, roomHandshake.begin() else { return }
+    let timer = Timer(timeInterval: 2.0, repeats: false) { [weak self, weak peripheral] timer in
+      guard let self, let peripheral, self.handshakeTimer === timer else { return }
+      self.roomHandshakeFailed(peripheral, reason: "握手超时")
+    }
+    handshakeTimer = timer
+    RunLoop.main.add(timer, forMode: .common)
     peripheral.discoverServices([roomServiceUUID])
+  }
+
+  private func clearRoomCharacteristics() {
+    handshakeTimer?.invalidate()
+    handshakeTimer = nil
+    roomWriteCh = nil
+    roomNotifyCh = nil
+    roomNotifyReadyAt = nil
+  }
+
+  private func roomHandshakeFailed(_ peripheral: CBPeripheral, reason: String) {
+    guard peripheral === roomPeripheral, peripheral.state == .connected,
+          state != .idle, !manualSuspended else { return }
+    let recovery = roomHandshake.failed(sentPacket: sentRoomPacket)
+    clearRoomCharacteristics()
+    switch recovery {
+    case .retry:
+      log("房门\(reason)，重新发现服务")
+      roomHasWritten = false
+      discoverRoomServicesIfNeeded(peripheral)
+    case .reconnect, .stop:
+      // didDisconnect resumes sensing only if nothing has been transmitted.
+      log("房门\(reason)，断开本次连接")
+      intentionalProbePause = false
+      central.cancelPeripheralConnection(peripheral)
+    }
   }
 
   private func requestRoomRssi(on peripheral: CBPeripheral) {
@@ -1069,9 +1155,20 @@ final class AutoUnlockManager: NSObject {
       return
     }
 
-    let effectiveInterval = (inBg && bgTask == .invalid) ? min(interval, 0.20) : interval
     hotRssiPollTimer?.invalidate()
-    let poll = Timer(timeInterval: effectiveInterval, repeats: false) { [weak self] _ in
+    let remaining = inBg ? (bgTask == .invalid ? 0 : UIApplication.shared.backgroundTimeRemaining) : nil
+    switch roomPolling.next(interval: interval, backgroundTime: remaining) {
+    case .readNow:
+      requestRoomRssi(on: peripheral)
+      return
+    case .reconnect:
+      intentionalProbePause = false
+      cancelRoomBleOnly(clearPeripheralRef: false)
+      return
+    case .wait:
+      break
+    }
+    let poll = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
       guard let self, self.state == .returningHome, self.isHotStandby,
             let p = self.roomPeripheral, p.state == .connected else { return }
       self.requestRoomRssi(on: p)
@@ -1100,11 +1197,9 @@ final class AutoUnlockManager: NSObject {
         roomPeripheral = nil
       }
     }
-    roomWriteCh = nil
-    roomNotifyCh = nil
-    roomNotifyReadyAt = nil
-    roomServicesReady = false
-    roomServicesDiscovering = false
+    clearRoomCharacteristics()
+    roomHandshake = RoomHandshake()
+    roomPolling = RoomPolling()
     roomHasWritten = false
   }
 
@@ -1191,14 +1286,23 @@ final class AutoUnlockManager: NSObject {
         tryWriteRoomPackets(packets: pkts, isFromPrefetch: true)
       }
     } else {
-      ensureRoomCommand(maxAge: 0) { [weak self] pkts in
-        guard let self = self, self.canWriteRoom(attempt, on: peripheral), !self.roomHasWritten else { return }
-        if let pkts = pkts, !pkts.isEmpty {
-          self.tryWriteRoomPackets(packets: pkts, isFromPrefetch: false)
-        } else if let fallback = self.prefetchedPackets, !fallback.isEmpty {
-          self.log("门前实时请求超时，启用预备包兜底开锁")
-          self.tryWriteRoomPackets(packets: fallback, isFromPrefetch: false)
-        }
+      fetchDoorstepCommand(attempt, on: peripheral, retry: true)
+    }
+  }
+
+  private func fetchDoorstepCommand(_ attempt: UUID, on peripheral: CBPeripheral, retry: Bool) {
+    ensureRoomCommand(maxAge: 0) { [weak self] result in
+      guard let self, self.canWriteRoom(attempt, on: peripheral),
+            !self.roomHasWritten, !self.sentRoomPacket else { return }
+      switch result {
+      case .packets(let packets):
+        self.tryWriteRoomPackets(packets: packets, isFromPrefetch: false)
+      case .temporaryFailure where retry:
+        self.log("门前未取到指令，重试一次")
+        self.fetchDoorstepCommand(attempt, on: peripheral, retry: false)
+      default:
+        // Keep the session timeout as backoff for a sustained outage.
+        self.log("未取得有效开门指令")
       }
     }
   }
@@ -1225,7 +1329,7 @@ final class AutoUnlockManager: NSObject {
   }
 
   private func tryWriteRoomPackets(packets: [[UInt8]], isFromPrefetch: Bool) {
-    guard !roomHasWritten, roomServicesReady, let attempt = unlockAttemptID,
+    guard !roomHasWritten, roomServicesReady, let readyAt = roomNotifyReadyAt, let attempt = unlockAttemptID,
           let p = roomPeripheral, let wCh = roomWriteCh, canWriteRoom(attempt, on: p) else { return }
 
     renewBgTask()
@@ -1233,11 +1337,12 @@ final class AutoUnlockManager: NSObject {
     roomUsedPrefetch = isFromPrefetch
 
     // 核心提速：若预握手阶段早已完成 Notify 订阅满 0.40s，直接同步发首包，零等待触发！
-    let elapsedNotify = roomNotifyReadyAt.map { Date().timeIntervalSince($0) } ?? 0
+    let elapsedNotify = Date().timeIntervalSince(readyAt)
     let settleDelay = max(0.0, 0.40 - elapsedNotify)
 
     let sendAllPackets = { [weak self] in
-      guard let self = self, self.canWriteRoom(attempt, on: p) else { return }
+      guard let self = self, self.canWriteRoom(attempt, on: p), self.roomServicesReady,
+            self.roomWriteCh === wCh, self.roomNotifyReadyAt == readyAt else { return }
       let writeType: CBCharacteristicWriteType = wCh.properties.contains(.write) ? .withResponse : .withoutResponse
       for (idx, pkt) in packets.enumerated() {
         let sendOne = { [weak self] in
@@ -1263,7 +1368,7 @@ final class AutoUnlockManager: NSObject {
           self.roomHasWritten = false
           self.roomUsedPrefetch = false
           self.ensureRoomCommand(maxAge: 0) { [weak self] fresh in
-            guard let self = self, self.canWriteRoom(attempt, on: p), let fresh = fresh, !fresh.isEmpty else { return }
+            guard let self = self, self.canWriteRoom(attempt, on: p), case .packets(let fresh) = fresh else { return }
             self.tryWriteRoomPackets(packets: fresh, isFromPrefetch: false)
           }
         }
@@ -1355,15 +1460,15 @@ final class AutoUnlockManager: NSObject {
     prefetchedAt = .distantPast
     let waiters = pendingCommandWaiters
     pendingCommandWaiters.removeAll()
-    for waiter in waiters { waiter(nil) }
+    for waiter in waiters { waiter(.rejected) }
   }
 
-  private func ensureRoomCommand(maxAge: TimeInterval, completion: (([[UInt8]]?) -> Void)?) {
+  private func ensureRoomCommand(maxAge: TimeInterval, completion: ((RoomCommandResult) -> Void)?) {
     if maxAge > 0,
        let pkts = prefetchedPackets,
        !pkts.isEmpty,
        Date().timeIntervalSince(prefetchedAt) <= maxAge {
-      completion?(pkts)
+      completion?(.packets(pkts))
       return
     }
     if let completion = completion {
@@ -1376,7 +1481,7 @@ final class AutoUnlockManager: NSObject {
           let url = URL(string: baseUrl + pathOpen) else {
       let waiters = pendingCommandWaiters
       pendingCommandWaiters.removeAll()
-      for w in waiters { w(nil) }
+      for w in waiters { w(.rejected) }
       return
     }
 
@@ -1396,37 +1501,35 @@ final class AutoUnlockManager: NSObject {
         self.pendingCommandWaiters.removeAll()
 
         guard self.state != .idle else {
-          for w in waiters { w(nil) }
+          for w in waiters { w(.rejected) }
           return
         }
 
         let httpCode = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        var freshPkts: [[UInt8]]? = nil
-        if let data = data,
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-          let code = json["code"] as? Int ?? 0
-          if httpCode == 401 || code == 401 || code == 402 {
-            for w in waiters { w(nil) }
+        let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let code = json?["code"] as? Int ?? 0
+        guard (200...299).contains(httpCode), code == 200,
+              let d = json?["data"] as? [String: Any],
+              let cmdStr = d["command"] as? String else {
+          let failure = RoomCommandResult.failure(httpStatus: httpCode, code: code)
+          if case .expired = failure {
             self.notifyUser(title: "通行凭证已过期", body: "凭证已失效，请打开乐寓钥匙更新绑定")
             self.hardSleep(reason: "通行凭证已过期，已中止待命并休眠", notify: false)
-            return
           }
-          if code == 200,
-             let d = json["data"] as? [String: Any],
-             let cmdStr = d["command"] as? String {
-            let pkts = Self.parseCommandPackets(cmdStr)
-            if !pkts.isEmpty {
-              self.prefetchedLockId = d["id"]
-              self.prefetchedPackets = pkts
-              self.prefetchedAt = Date()
-              freshPkts = pkts
-              self.log("已刷新预备开门指令包（共 \(pkts.count) 包）")
-            }
-          }
+          for w in waiters { w(failure) }
+          return
         }
-
-        for w in waiters { w(freshPkts) }
-        if let pkts = freshPkts, self.state == .unlockingRoom && !self.roomHasWritten && self.roomServicesReady {
+        let pkts = Self.parseCommandPackets(cmdStr)
+        guard !pkts.isEmpty else {
+          for w in waiters { w(.rejected) }
+          return
+        }
+        self.prefetchedLockId = d["id"]
+        self.prefetchedPackets = pkts
+        self.prefetchedAt = Date()
+        self.log("已刷新预备开门指令包（共 \(pkts.count) 包）")
+        for w in waiters { w(.packets(pkts)) }
+        if self.state == .unlockingRoom && !self.roomHasWritten && self.roomServicesReady {
           self.tryWriteRoomPackets(packets: pkts, isFromPrefetch: false)
         }
       }
@@ -1845,7 +1948,7 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
   func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
     if state == .returningHome && peripheral.identifier == roomPeripheral?.identifier && !manualSuspended {
       isHotStandby = false
-      roomServicesDiscovering = false
+      roomHandshake = RoomHandshake()
       if isAppInBackground {
         fireSingleRoomProbe()
       } else {
@@ -1872,11 +1975,9 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       }
       return
     }
-    roomServicesReady = false
-    roomServicesDiscovering = false
-    roomWriteCh = nil
-    roomNotifyCh = nil
-    roomNotifyReadyAt = nil
+    clearRoomCharacteristics()
+    roomHandshake = RoomHandshake()
+    roomPolling = RoomPolling()
     rssiRetryCount = 0
     singleProbeGuardTimer?.invalidate()
     singleProbeGuardTimer = nil
@@ -1915,9 +2016,9 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       lastRoomRssi = rssi
       pushStateToFlutter()
     }
-    switch RoomProximityAction.next(
+    switch roomPolling.proximity(
       rssi: rssi, threshold: roomRssiThreshold, nearThreshold: nearThreshold,
-      background: isAppInBackground, hotStandby: isHotStandby
+      background: isAppInBackground
     ) {
     case .unlock:
       log("已达到门前信号强度（\(val) dBm），准备开门")
@@ -1930,16 +2031,14 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       cancelRoomBleOnly()
       scheduleNextRoomProbe(after: 1.5)
     case .awaitNextSample:
-      continueConnectedTracking(for: peripheral, interval: 0.20, near: isLiveActivityNear, currentRssi: nil)
+      // Keep the warm link and its UI through a single missed sample.
+      continueConnectedTracking(for: peripheral, interval: 0.20, near: true, currentRssi: rssi)
     }
   }
 
   func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-    guard let services = peripheral.services else {
-      if peripheral === roomPeripheral { roomServicesDiscovering = false }
-      return
-    }
     if peripheral.identifier == gateBlePeripheral?.identifier {
+      guard let services = peripheral.services else { return }
       for s in services where s.uuid == gateServiceUUID {
         peripheral.discoverCharacteristics(nil, for: s)
         return
@@ -1948,19 +2047,20 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       return
     }
 
-    guard error == nil, state != .idle, peripheral === roomPeripheral,
-          peripheral.state == .connected,
-          let service = services.first(where: { $0.uuid == roomServiceUUID }) else {
-      if peripheral === roomPeripheral { roomServicesDiscovering = false }
+    guard state != .idle, peripheral === roomPeripheral,
+          peripheral.state == .connected, roomHandshake.phase == .services else { return }
+    guard error == nil,
+          let service = peripheral.services?.first(where: { $0.uuid == roomServiceUUID }) else {
+      roomHandshakeFailed(peripheral, reason: "服务发现失败")
       return
     }
+    roomHandshake.phase = .characteristics
     peripheral.discoverCharacteristics(nil, for: service)
   }
 
   func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-    guard let chars = service.characteristics else { return }
-
     if peripheral.identifier == gateBlePeripheral?.identifier, let gate = gateBleTarget {
+      guard let chars = service.characteristics else { return }
       for c in chars {
         if gateBleNotifyCh == nil && (c.properties.contains(.notify) || c.properties.contains(.indicate)) {
           gateBleNotifyCh = c
@@ -1981,9 +2081,11 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
       return
     }
 
-    guard error == nil, state != .idle, peripheral === roomPeripheral, peripheral.state == .connected,
-          service.uuid == roomServiceUUID, peripheral.services?.contains(where: { $0 === service }) == true else {
-      if peripheral === roomPeripheral { roomServicesDiscovering = false }
+    guard state != .idle, peripheral === roomPeripheral, peripheral.state == .connected,
+          roomHandshake.phase == .characteristics, service.uuid == roomServiceUUID,
+          peripheral.services?.contains(where: { $0 === service }) == true else { return }
+    guard error == nil, let chars = service.characteristics else {
+      roomHandshakeFailed(peripheral, reason: "特征发现失败")
       return
     }
     for c in chars {
@@ -1994,14 +2096,15 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
         roomWriteCh = c
       }
     }
-    if let nCh = roomNotifyCh, roomWriteCh != nil, !roomServicesReady {
+    if let nCh = roomNotifyCh, roomWriteCh != nil {
+      roomHandshake.phase = .subscribing
       if nCh.isNotifying {
         roomSubscriptionReady()
       } else {
         peripheral.setNotifyValue(true, for: nCh)
       }
-    } else if !roomServicesReady {
-      roomServicesDiscovering = false
+    } else {
+      roomHandshakeFailed(peripheral, reason: "缺少读写特征")
     }
   }
 
@@ -2009,9 +2112,7 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
     guard peripheral === roomPeripheral, peripheral.state == .connected,
           characteristic === roomNotifyCh else { return }
     guard error == nil, characteristic.isNotifying else {
-      roomServicesReady = false
-      roomServicesDiscovering = false
-      roomNotifyReadyAt = nil
+      roomHandshakeFailed(peripheral, reason: "通知订阅失败")
       return
     }
     roomSubscriptionReady()
@@ -2020,8 +2121,9 @@ extension AutoUnlockManager: CBCentralManagerDelegate, CBPeripheralDelegate {
   private func roomSubscriptionReady() {
     guard state != .idle, !roomServicesReady, roomWriteCh != nil else { return }
     roomNotifyReadyAt = Date()
-    roomServicesReady = true
-    roomServicesDiscovering = false
+    handshakeTimer?.invalidate()
+    handshakeTimer = nil
+    roomHandshake.phase = .ready
     if state == .unlockingRoom, !roomHasWritten, let pkts = prefetchedPackets,
        !pkts.isEmpty, Date().timeIntervalSince(prefetchedAt) <= 80.0 {
       tryWriteRoomPackets(packets: pkts, isFromPrefetch: true)
