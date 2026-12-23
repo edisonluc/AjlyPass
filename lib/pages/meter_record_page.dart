@@ -779,8 +779,9 @@ class _MeterRecordPageState extends State<MeterRecordPage> {
 
     return Scaffold(
       backgroundColor: p.bg,
-      body: SafeArea(
-        child: Column(
+      body: NsAmbientBackdrop(
+        child: SafeArea(
+          child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
@@ -888,6 +889,7 @@ class _MeterRecordPageState extends State<MeterRecordPage> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

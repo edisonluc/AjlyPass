@@ -697,7 +697,8 @@ class _GateActionBtn extends StatelessWidget {
           color: primary ? p.blueSoft : p.cardElev,
           borderRadius: BorderRadius.circular(11),
           border: Border.all(
-            color: primary ? p.blue.withValues(alpha: 0.30) : p.border,
+            color: primary ? p.blue.withValues(alpha: 0.32) : p.border,
+            width: 0.65,
           ),
         ),
         alignment: Alignment.center,

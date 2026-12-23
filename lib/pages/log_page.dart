@@ -56,8 +56,9 @@ class LogPage extends StatelessWidget {
     final hideLocation = LocationPrivacy.of(context);
     return Scaffold(
       backgroundColor: p.bg,
-      body: SafeArea(
-        child: Column(
+      body: NsAmbientBackdrop(
+        child: SafeArea(
+          child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
@@ -151,6 +152,7 @@ class LogPage extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

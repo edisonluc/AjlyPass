@@ -12,6 +12,7 @@ import 'package:ajly_pass/pages/home_page.dart';
 import 'package:ajly_pass/pages/meter_page.dart';
 import 'package:ajly_pass/services/auto_unlock_bridge.dart';
 import 'package:ajly_pass/services/profile_store.dart';
+import 'package:ajly_pass/widgets/ns_widgets.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -100,8 +101,9 @@ class _MainShellState extends State<MainShell> {
       value: overlay,
       child: Scaffold(
         backgroundColor: p.bg,
-        body: Stack(
-          children: [
+        body: NsAmbientBackdrop(
+          child: Stack(
+            children: [
             Positioned.fill(
               child: IndexedStack(index: _tab, children: _pages),
             ),
@@ -147,41 +149,52 @@ class _MainShellState extends State<MainShell> {
                   borderRadius: BorderRadius.circular(29),
                   child: BackdropFilter(
                     filter: ImageFilter.blur(
-                      sigmaX: highContrast ? 0 : 24,
-                      sigmaY: highContrast ? 0 : 24,
+                      sigmaX: highContrast ? 0 : 32,
+                      sigmaY: highContrast ? 0 : 32,
                     ),
-                    child: Container(
-                      height: barHeight,
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: barBg,
-                        borderRadius: BorderRadius.circular(29),
-                        border: Border.all(color: barBorder, width: 1),
-                      ),
-                      child: Row(
-                        children: [
-                          _buildTabItem(
-                            p,
-                            index: 0,
-                            icon: CupertinoIcons.lock,
-                            activeIcon: CupertinoIcons.lock_fill,
-                            label: '门锁',
-                          ),
-                          _buildTabItem(
-                            p,
-                            index: 1,
-                            icon: CupertinoIcons.square_grid_2x2,
-                            activeIcon: CupertinoIcons.square_grid_2x2_fill,
-                            label: '公区',
-                          ),
-                          _buildTabItem(
-                            p,
-                            index: 2,
-                            icon: CupertinoIcons.bolt_circle,
-                            activeIcon: CupertinoIcons.bolt_circle_fill,
-                            label: '水电',
-                          ),
-                        ],
+                    child: CustomPaint(
+                      foregroundPainter: highContrast
+                          ? null
+                          : NsGlassRimPainter(
+                              radius: 29,
+                              isDark: p.isDark,
+                              strokeWidth: 0.65,
+                            ),
+                      child: Container(
+                        height: barHeight,
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: barBg,
+                          borderRadius: BorderRadius.circular(29),
+                          border: highContrast
+                              ? Border.all(color: barBorder, width: 1)
+                              : null,
+                        ),
+                        child: Row(
+                          children: [
+                            _buildTabItem(
+                              p,
+                              index: 0,
+                              icon: CupertinoIcons.lock,
+                              activeIcon: CupertinoIcons.lock_fill,
+                              label: '门锁',
+                            ),
+                            _buildTabItem(
+                              p,
+                              index: 1,
+                              icon: CupertinoIcons.square_grid_2x2,
+                              activeIcon: CupertinoIcons.square_grid_2x2_fill,
+                              label: '公区',
+                            ),
+                            _buildTabItem(
+                              p,
+                              index: 2,
+                              icon: CupertinoIcons.bolt_circle,
+                              activeIcon: CupertinoIcons.bolt_circle_fill,
+                              label: '水电',
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -190,6 +203,7 @@ class _MainShellState extends State<MainShell> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -219,6 +233,14 @@ class _MainShellState extends State<MainShell> {
             decoration: BoxDecoration(
               color: active ? p.tabActiveBg : Colors.transparent,
               borderRadius: BorderRadius.circular(24),
+              border: active
+                  ? Border.all(
+                      color: p.isDark
+                          ? const Color(0x34FFFFFF)
+                          : p.blue.withValues(alpha: 0.20),
+                      width: 0.65,
+                    )
+                  : null,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,

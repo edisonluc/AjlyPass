@@ -43,12 +43,13 @@ void showNsToast(BuildContext context, String msg, {String? privateText}) {
             ),
           ),
         ),
-        backgroundColor: p.isDark ? const Color(0xFF26262C) : Colors.white,
+        backgroundColor:
+            p.isDark ? const Color(0xE01C2028) : const Color(0xF2FFFFFF),
         behavior: SnackBarBehavior.floating,
         elevation: 6,
         margin: const EdgeInsets.fromLTRB(18, 0, 18, 84),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: p.border),
         ),
         duration: const Duration(seconds: 2),

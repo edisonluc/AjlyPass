@@ -497,9 +497,20 @@ class _HomePageState extends State<HomePage> {
                       height: 52,
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
-                        color:
-                            ringColor.withValues(alpha: p.isDark ? 0.12 : 0.08),
+                        gradient: RadialGradient(
+                          center: const Alignment(-0.3, -0.35),
+                          colors: [
+                            ringColor.withValues(alpha: p.isDark ? 0.24 : 0.16),
+                            ringColor.withValues(alpha: p.isDark ? 0.08 : 0.05),
+                          ],
+                        ),
                         shape: BoxShape.circle,
+                        border: Border.all(
+                          color: ringColor.withValues(
+                            alpha: p.isDark ? 0.36 : 0.24,
+                          ),
+                          width: 0.65,
+                        ),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
